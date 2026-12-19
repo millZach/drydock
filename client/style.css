@@ -32,9 +32,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
 #banner { top: 24%; width: 100%; text-align: center; font-size: 34px; line-height: 1.2; }
 #note { top: 34%; width: 100%; text-align: center; font-size: 18px; color: var(--ink); }
 #feed { top: 20px; right: 22px; text-align: right; font-size: 15px; }
-#mods { left: 22px; bottom: 74px; font-size: 14px; line-height: 1.6; }
-#mods b { display: inline-block; width: 1.5em; text-align: center; border: 1px solid var(--line); border-radius: 3px; margin-right: 8px; background: rgba(0, 0, 0, .35); font-weight: 400; }
-#mods .off { opacity: .5; text-decoration: line-through; }
 #life { left: 22px; bottom: 26px; width: 210px; }
 #life div { height: 7px; background: rgba(0, 0, 0, .45); margin-top: 5px; }
 #life .breath { height: 3px; } #life i { display: block; height: 100%; background: var(--ink); width: 100%; } #life .low { background: var(--rust-hi); }

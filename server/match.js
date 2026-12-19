@@ -1,6 +1,6 @@
 // One 1v1 match. The server runs every command itself; a client never reports a hit, only where it
 // was looking and which moment of the enemy it had on screen.
-import { BTN, DEFAULT_MODS, GUN, LIFE, MATCH, MODS, TICK } from '../shared/config.js';
+import { BTN, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
 import { SPAWNS } from '../shared/map.js';
 import { newPlayer, stepPlayer } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
@@ -33,7 +33,6 @@ export class Match {
   constructor(world, people, now, onEnd) {
     this.world = world;
     this.onEnd = onEnd;
-    this.mods = { ...DEFAULT_MODS };
     this.phase = 'count';
     this.liveAt = now + MATCH.countdown * 1000;
     this.endAt = this.liveAt + MATCH.minutes * 60000;
@@ -44,7 +43,7 @@ export class Match {
     }));
     this.sides.forEach((s) => this.spawn(s, SPAWNS[s.i][1], now, true));
     this.sides.forEach((s) => s.who.send({
-      t: 'start', you: s.i, names: people.map(w => w.name), spawn: s.spawnAt, mods: this.mods,
+      t: 'start', you: s.i, names: people.map(w => w.name), spawn: s.spawnAt,
       now, liveAt: this.liveAt, endAt: this.endAt, kills: MATCH.kills,
     }));
   }
@@ -86,12 +85,6 @@ export class Match {
     }
   }
 
-  setMod(key, on) {
-    if (!Object.hasOwn(MODS, key)) return;
-    this.mods = { ...this.mods, [key]: !!on };
-    this.all({ t: 'mods', mods: this.mods });
-  }
-
   remember(s, now) {
     const p = s.p;
     s.history.push({ t: now, x: p.x, y: p.y, z: p.z, eye: p.eye, dead: p.dead });
@@ -120,7 +113,7 @@ export class Match {
         s.tokens--;
         const c = s.queue.shift();
         s.last = c.s; s.yaw = c.yaw; s.pitch = c.pitch;
-        const ev = stepPlayer(s.p, c, this.world, this.mods, this.phase !== 'live');
+        const ev = stepPlayer(s.p, c, this.world, this.phase !== 'live');
         if (ev.shot) this.shoot(s, ev.shot, c.f.t, now);
       }
     }
@@ -153,7 +146,7 @@ export class Match {
 
     s.hits++; if (r.head) s.heads++;
     e.p.hp = r.head ? 0 : e.p.hp - GUN.bodyDamage;
-    e.p.calm = 0; e.p.ads = 0; e.p.flinch = GUN.flinch; e.p.grip = 0;
+    e.p.calm = 0; e.p.ads = 0; e.p.flinch = GUN.flinch;
     e.dirty = true;
     if (e.p.hp > 0) return;
     e.p.hp = 0; e.p.dead = 1;
@@ -170,7 +163,7 @@ export class Match {
       const e = this.other(s), q = e.p;
       const msg = {
         t: 's', n: r3(now), a: s.last,
-        e: [r3(q.x), r3(q.y), r3(q.z), r3(e.yaw), r3(e.pitch), r3(q.eye), r3(q.ads), q.dead, q.grip > 0 ? 1 : 0, q.bolt > 0 ? 1 : 0, q.ground],
+        e: [r3(q.x), r3(q.y), r3(q.z), r3(e.yaw), r3(e.pitch), r3(q.eye), r3(q.ads), q.dead, q.slideT > 0 ? 1 : 0, q.bolt > 0 ? 1 : 0, q.ground],
       };
       // your own state is only for correcting predictions, so a third of the rate is plenty
       if (s.dirty || this.tickNo % 3 === 0) { msg.p = s.p; s.dirty = false; }

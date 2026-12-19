@@ -41,16 +41,6 @@ try {
   const top = await get(a, () => window.top0);
   check(top > 3, `recoil jump reached ${top.toFixed(1)} m`);
   await until(a, () => drydock.game.p.ground);
-  // switch it off with the key and try again
-  await a.keyboard.press('Digit2');
-  check(await get(a, () => drydock.game.mods.recoil === false), 'key 2 switches the recoil jump off');
-  await a.keyboard.press('Digit2');
-  // mag grip on the hull side
-  await walk(a, [[12, 5.6]]);
-  await get(a, () => { drydock.game.yaw = 0; drydock.game.pitch = 0; });
-  await a.keyboard.down('Space');
-  await until(a, () => drydock.game.p.grip > 0, null, 4000).then(() => check(true, 'mag grip catches a container or hull')).catch(() => check(false, 'mag grip catches a container or hull'));
-  await a.keyboard.up('Space');
   await a.keyboard.press('Escape');
   await get(a, () => document.exitPointerLock());                 // headless Chromium does not do this for Esc
   await until(a, () => drydock.screen === 'pause'); await shot(a, '07-pause');

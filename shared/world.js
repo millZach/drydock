@@ -2,7 +2,7 @@
 // The capsule push and the walkable lift come from doom-town-zombies' collision.js.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SOLIDS, GRIPPABLE, solidTriangles } from './map.js';
+import { SOLIDS, solidTriangles } from './map.js';
 
 const _seg = new THREE.Line3();
 const _box = new THREE.Box3();
@@ -81,16 +81,5 @@ export class World {
   ground(x, y, z, drop) {
     const hit = this.raycast(x, y, z, 0, -1, 0, drop);
     return hit ? y - hit.dist : null;
-  }
-
-  /** Nearest grippable wall within reach, or null: { nx, nz }. */
-  gripNear(x, y, z, reach) {
-    let best = null;
-    for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4;
-      const hit = this.raycast(x, y, z, Math.cos(a), 0, Math.sin(a), reach);
-      if (hit && Math.abs(hit.ny) < 0.3 && GRIPPABLE.has(hit.solid.mat) && (!best || hit.dist < best.dist)) best = hit;
-    }
-    return best;
   }
 }

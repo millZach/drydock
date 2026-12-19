@@ -7,14 +7,13 @@ import { trace } from '../shared/hit.js';
 import { BTN, DT, GUN, MOVE, TICK } from '../shared/config.js';
 
 const world = new World();
-const ON = { slide: true, recoil: true, grip: true }, OFF = { slide: false, recoil: false, grip: false };
 let seq = 0;
 const cmd = (o = {}) => ({ s: ++seq, b: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, ...o });
 const at = (x, y, z) => newPlayer({ x, y, z });
 /** Run `secs` with a command (or a function of the tick number) and collect events. */
-function run(p, secs, c, mods = ON) {
+function run(p, secs, c) {
   const evs = [];
-  for (let i = 0; i < Math.round(secs * TICK); i++) evs.push(stepPlayer(p, cmd(typeof c === 'function' ? c(i) : c), world, mods));
+  for (let i = 0; i < Math.round(secs * TICK); i++) evs.push(stepPlayer(p, cmd(typeof c === 'function' ? c(i) : c), world));
   return evs;
 }
 const eyeOf = (p) => [p.x, p.y + p.eye, p.z];
@@ -57,20 +56,20 @@ test('practice targets stand on something and do not walk through walls', () => 
 
 test('speeds and jump height', () => {
   const p = at(20, 0, 5.6);
-  run(p, 0.8, { mz: 1, yaw: Math.PI / 2 }, OFF);
+  run(p, 0.8, { mz: 1, yaw: Math.PI / 2 });
   assert.ok(Math.abs(Math.hypot(p.vx, p.vz) - MOVE.walk) < 0.05);
-  run(p, 0.8, { mz: 1, yaw: Math.PI / 2, b: BTN.SPRINT }, OFF);
+  run(p, 0.8, { mz: 1, yaw: Math.PI / 2, b: BTN.SPRINT });
   assert.ok(Math.abs(Math.hypot(p.vx, p.vz) - MOVE.sprint) < 0.05);
   const q = at(33, 0, 0);
   let top = 0;
-  run(q, 1.2, (i) => { top = Math.max(top, q.y); return { b: i < 2 ? BTN.JUMP : 0 }; }, OFF);
+  run(q, 1.2, (i) => { top = Math.max(top, q.y); return { b: i < 2 ? BTN.JUMP : 0 }; });
   assert.ok(top > 1.3 && top < 1.55, `jump peaked at ${top}`);
   assert.equal(q.ground, 1);
 });
 
 test('the crane is reachable on foot from the floor: stairs, quay, stairs, bridge', () => {
   const p = at(27, 0, 15.9);
-  const go = (tx, tz, secs) => run(p, secs, () => ({ mz: Math.hypot(tx - p.x, tz - p.z) > 0.2 ? 1 : 0, yaw: Math.atan2(-(tx - p.x), -(tz - p.z)) }), OFF);
+  const go = (tx, tz, secs) => run(p, secs, () => ({ mz: Math.hypot(tx - p.x, tz - p.z) > 0.2 ? 1 : 0, yaw: Math.atan2(-(tx - p.x), -(tz - p.z)) }));
   go(16, 15.9, 3.5);
   assert.ok(Math.abs(p.y - QUAY) < 0.05, `top of the first stair at ${p.y}`);
   go(16, 21, 2); go(2, 21, 4.5);
@@ -97,47 +96,29 @@ test('nobody leaves the dock, whatever they press', () => {
   }
 });
 
-test('slide is faster than a sprint, and off when switched off', () => {
-  const top = (mods) => {
-    const p = at(24, 0, 6.3);
-    let v = 0;
-    run(p, 1.6, (i) => { v = Math.max(v, Math.hypot(p.vx, p.vz)); return { mz: 1, yaw: Math.PI / 2, b: i < 50 ? BTN.SPRINT : BTN.SPRINT | BTN.CROUCH }; }, mods);
-    return v;
-  };
-  assert.ok(top(ON) > 9.5);
-  assert.ok(top(OFF) < 7.5);
+test('a slide is faster than a sprint and bleeds off', () => {
+  const p = at(24, 0, 6.3);
+  let v = 0;
+  run(p, 1.2, (i) => { v = Math.max(v, Math.hypot(p.vx, p.vz)); return { mz: 1, yaw: Math.PI / 2, b: i < 50 ? BTN.SPRINT : BTN.SPRINT | BTN.CROUCH }; });
+  assert.ok(v > 9.5);
+  run(p, 1, { mz: 1, yaw: Math.PI / 2, b: BTN.CROUCH });
+  assert.ok(Math.hypot(p.vx, p.vz) < MOVE.crouch + 0.1);
 });
 
-test('shooting at your feet in the air lifts you onto the quay; with the mod off it does not', () => {
-  const peak = (mods) => {
+test('shooting at your feet in the air lifts you onto the quay, a plain jump does not', () => {
+  const peak = (shoot) => {
     const p = at(0, 0, 16);
     let y = 0;
     run(p, 1.6, (i) => {
       y = Math.max(y, p.y);
       const c = { b: i < 3 ? BTN.JUMP : 0, pitch: -1.5 };
-      if (i === 12) c.f = { o: eyeOf(p), yaw: 0, pitch: -1.5, t: 0 };
+      if (shoot && i === 12) c.f = { o: eyeOf(p), yaw: 0, pitch: -1.5, t: 0 };
       return c;
-    }, mods);
+    });
     return y;
   };
-  assert.ok(peak(ON) > QUAY + 0.1, `recoil jump reached ${peak(ON)}`);
-  assert.ok(peak(OFF) < 1.6);
-});
-
-test('mag grip holds on steel, not on concrete, once per jump, and climbs a container', () => {
-  // beside the container at x=9, z=9.5 (its near face is z = 8.28)
-  const p = at(9, 0, 7.8);
-  const evs = run(p, 1.2, { b: BTN.JUMP, mz: 1, yaw: Math.PI });
-  assert.ok(evs.some(e => e.grip) && p.grip > 0 && p.y > 0.5, `grip ${p.grip} at ${p.y}`);
-  run(p, 0.85, { mz: 1, yaw: Math.PI });
-  assert.ok(Math.abs(p.y - 2.59) < 0.05, `kicked up to ${p.y}`);
-  const hull = at(12, 0, 5.6);                  // the hull starts 2.6 m up
-  assert.ok(run(hull, 1, { b: BTN.JUMP }).some(e => e.grip), 'raised hands reach the hull');
-  const w = at(0, 0, 16.5);                    // against the concrete quay
-  assert.ok(!run(w, 1, { b: BTN.JUMP, mz: 1, yaw: Math.PI }).some(e => e.grip));
-  const q = at(9, 0, 7.8);
-  run(q, 4, { b: BTN.JUMP });
-  assert.equal(q.grip, 0, 'the grip runs out');
+  assert.ok(peak(true) > QUAY + 0.1, `recoil jump reached ${peak(true)}`);
+  assert.ok(peak(false) < 1.6);
 });
 
 test('quickscope: wild from the hip, exact once the scope is up, slower while scoped', () => {
@@ -174,7 +155,7 @@ test('head above body, and walls stop bullets', () => {
 test('the same commands always give the same result', () => {
   const play = () => {
     const p = newPlayer(SPAWNS[0][1]);
-    for (let i = 0; i < 900; i++) stepPlayer(p, { s: i, b: (i >> 4) & 63, mx: Math.sin(i / 30), mz: 1, yaw: i / 90, pitch: -0.4, f: i % 70 === 0 ? { o: eyeOf(p), yaw: i / 90, pitch: -0.4, t: 0 } : undefined }, world, ON);
+    for (let i = 0; i < 900; i++) stepPlayer(p, { s: i, b: (i >> 4) & 63, mx: Math.sin(i / 30), mz: 1, yaw: i / 90, pitch: -0.4, f: i % 70 === 0 ? { o: eyeOf(p), yaw: i / 90, pitch: -0.4, t: 0 } : undefined }, world);
     return p;
   };
   assert.deepEqual(play(), play());

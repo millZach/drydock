@@ -33,13 +33,11 @@ export const MOVE = {
   maxFall: 30,
 };
 
-/** Movement candidates. Each can be switched on and off while playing. */
-export const MODS = {
-  slide: { speed: 10, time: 0.75, cooldown: 0.45, friction: 5.2, label: 'Slide' },
-  recoil: { kick: 7.2, maxUp: 10.5, label: 'Recoil jump' },
-  grip: { time: 2.5, reach: 0.3, kickUp: 6.6, kickOut: 4.2, label: 'Mag grip' },
-};
-export const DEFAULT_MODS = { slide: true, recoil: true, grip: true };
+/** Sprint, then crouch: a burst that bleeds off, and a low profile while it lasts. */
+export const SLIDE = { speed: 10, time: 0.75, cooldown: 0.45, friction: 5.2 };
+
+/** A shot fired in the air throws you the other way. It costs a round and leaves a trail. */
+export const RECOIL_JUMP = { kick: 7.2, maxUp: 10.5 };
 
 export const GUN = {
   mag: 5,

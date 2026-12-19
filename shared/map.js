@@ -93,9 +93,6 @@ pair(() => {
 
 export const SOLIDS = solids;
 
-/** Materials a mag grip holds on to. */
-export const GRIPPABLE = new Set(['steel', 'container', 'crane']);
-
 /** Spawn points per end. yaw 0 looks along -z, so +x players look toward -x. */
 const end = (sx) => [
   [33, 0, -11], [33, 0, 0], [33, 0, 11], [34, QUAY, 19.4], [34, QUAY, -19.4],

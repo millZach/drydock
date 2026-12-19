@@ -63,7 +63,6 @@ export class Lobby {
       case 'again': this.again(who, now); break;
       case 'quit': this.stepOut(who); this.tell(); break;
       case 'c': who.match?.receive(who, m.c); break;
-      case 'mod': who.match?.setMod(m.k, m.on); break;
       case 'ping': who.send({ t: 'pong', c: m.c }); break;
     }
   }

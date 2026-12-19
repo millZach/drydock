@@ -2,7 +2,7 @@
 // browser runs it again to replay unconfirmed commands. It must stay free of randomness, clocks and
 // anything outside its arguments.
 import * as THREE from 'three';
-import { BTN, DT, GUN, LIFE, MODS, MOVE } from './config.js';
+import { BTN, DT, GUN, LIFE, MOVE, RECOIL_JUMP, SLIDE } from './config.js';
 
 const _lo = new THREE.Vector3();
 const _hi = new THREE.Vector3();
@@ -16,7 +16,7 @@ export function newPlayer(spawn) {
   return {
     x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
     ground: 1, air: 0, jumpBuf: 0, crouch: 0, sprint: 0, eye: MOVE.eye,
-    slideT: 0, slideCd: 0, grip: 0, gripUsed: 0, nx: 0, nz: 0,
+    slideT: 0, slideCd: 0,
     ads: 0, zoom: 1, bolt: 0, reload: 0, ammo: GUN.mag, flinch: 0,
     hp: LIFE.hp, calm: 99, dead: 0, b: 0,
   };
@@ -31,7 +31,7 @@ export function aimDir(yaw, pitch) {
 export function spreadOf(p) {
   if (p.ads >= GUN.trueAt) return 0;
   const run = Math.min(1, Math.hypot(p.vx, p.vz) / MOVE.sprint);
-  return (GUN.hipSpread + run * GUN.moveSpread + (p.ground || p.grip ? 0 : GUN.airSpread)) * (1 - p.ads);
+  return (GUN.hipSpread + run * GUN.moveSpread + (p.ground ? 0 : GUN.airSpread)) * (1 - p.ads);
 }
 
 /** Two repeatable numbers in 0..1 from a command's sequence, so both sides scatter alike. */
@@ -54,11 +54,11 @@ export function shotDir(p, cmd) {
 export const canFire = (p) => !p.dead && p.bolt <= 0 && p.reload <= 0 && p.ammo > 0;
 
 /**
- * Advance `p` by one tick in place. `mods` says which movement candidates are on; `frozen` holds
+ * Advance `p` by one tick in place. `frozen` holds
  * the player during a countdown. Returns what happened, for sounds and for the server:
- *   { shot?: { o, d }, dry?, jump?, land?: speed, slide?, grip?, kick?, reload? }
+ *   { shot?: { o, d }, dry?, jump?, land?: speed, slide?, kick?, reload? }
  */
-export function stepPlayer(p, cmd, world, mods, frozen = false) {
+export function stepPlayer(p, cmd, world, frozen = false) {
   const ev = {};
   const b = frozen || p.dead ? 0 : cmd.b;
   const hit = b & ~p.b;
@@ -85,11 +85,10 @@ export function stepPlayer(p, cmd, world, mods, frozen = false) {
       ev.shot = { o: cmd.f.o, d };
       p.ammo--;
       p.bolt = GUN.bolt;
-      if (mods.recoil && !p.ground) {
-        p.vx -= d[0] * MODS.recoil.kick;
-        p.vz -= d[2] * MODS.recoil.kick;
-        p.vy = Math.min(MODS.recoil.maxUp, Math.max(p.vy, 0) - d[1] * MODS.recoil.kick);
-        p.grip = 0;
+      if (!p.ground) {
+        p.vx -= d[0] * RECOIL_JUMP.kick;
+        p.vz -= d[2] * RECOIL_JUMP.kick;
+        p.vy = Math.min(RECOIL_JUMP.maxUp, Math.max(p.vy, 0) - d[1] * RECOIL_JUMP.kick);
         ev.kick = true;
       }
     } else if (p.ammo === 0) ev.dry = true;
@@ -117,16 +116,16 @@ export function stepPlayer(p, cmd, world, mods, frozen = false) {
   const wantSprint = !!(b & BTN.SPRINT) && mz > 0.3 && !(b & BTN.SCOPE) && p.ads < 0.2;
 
   // ---- slide: sprint, then crouch
-  if (mods.slide && hit & BTN.CROUCH && p.sprint && p.ground && p.slideCd <= 0 && p.slideT <= 0) {
-    const v = Math.hypot(p.vx, p.vz) || 1, s = Math.max(v, MODS.slide.speed);
+  if (hit & BTN.CROUCH && p.sprint && p.ground && p.slideCd <= 0 && p.slideT <= 0) {
+    const v = Math.hypot(p.vx, p.vz) || 1, s = Math.max(v, SLIDE.speed);
     p.vx = p.vx / v * s; p.vz = p.vz / v * s;
-    p.slideT = MODS.slide.time;
+    p.slideT = SLIDE.time;
     ev.slide = true;
   }
   if (p.slideT > 0) {
     p.slideT = Math.max(0, p.slideT - DT);
     if (!(b & BTN.CROUCH) || !p.ground) p.slideT = 0;
-    if (p.slideT === 0) p.slideCd = MODS.slide.cooldown;
+    if (p.slideT === 0) p.slideCd = SLIDE.cooldown;
   }
   const sliding = p.slideT > 0;
   p.sprint = wantSprint && !sliding && !(b & BTN.CROUCH) ? 1 : 0;
@@ -139,60 +138,34 @@ export function stepPlayer(p, cmd, world, mods, frozen = false) {
     if (!up) p.crouch = 0;
   }
 
-  // ---- mag grip: hold jump beside steel near the top of a jump
-  if (p.grip > 0) {
-    p.grip = Math.max(0, p.grip - DT);
-    p.vx = p.vy = p.vz = 0;
-    if (hit & BTN.CROUCH) p.grip = 0;
-    else if (!(b & BTN.JUMP) || p.grip === 0) {
-      p.grip = 0;
-      const into = -(wx * p.nx + wz * p.nz);
-      p.vy = MODS.grip.kickUp;
-      if (into < 0.4) { p.vx = p.nx * MODS.grip.kickOut + wx * 2; p.vz = p.nz * MODS.grip.kickOut + wz * 2; }
-      ev.jump = true;
-    }
-  } else if (mods.grip && !p.ground && !p.gripUsed && !p.dead && b & BTN.JUMP && p.vy < 2 && p.air > 0.15) {
-    // chest height first, then raised hands, which is what catches the hull from the dock floor
-    const reach = MOVE.radius + MODS.grip.reach;
-    const wall = world.gripNear(p.x, p.y + 1.1, p.z, reach) || world.gripNear(p.x, p.y + 1.75, p.z, reach);
-    if (wall) {
-      p.grip = MODS.grip.time; p.gripUsed = 1; p.nx = wall.nx; p.nz = wall.nz;
-      p.vx = p.vy = p.vz = 0;
-      ev.grip = true;
-    }
+  if (p.ground && sliding) {
+    const v = Math.hypot(p.vx, p.vz), k = Math.max(0, v - SLIDE.friction * DT) / (v || 1);
+    p.vx *= k; p.vz *= k;
+  } else if (p.ground) {
+    let s = p.sprint ? MOVE.sprint : p.crouch ? MOVE.crouch : MOVE.walk;
+    s *= 1 - p.ads * (1 - MOVE.scopedMul);
+    if (mz < 0) s *= MOVE.backMul;
+    const k = Math.min(1, MOVE.groundAccel * DT);
+    p.vx += (wx * s - p.vx) * k;
+    p.vz += (wz * s - p.vz) * k;
+  } else {
+    // steer in the air without ever gaining speed beyond what you left the ground with
+    const before = Math.hypot(p.vx, p.vz);
+    p.vx += wx * MOVE.airAccel * DT;
+    p.vz += wz * MOVE.airAccel * DT;
+    const after = Math.hypot(p.vx, p.vz), cap = Math.max(before, MOVE.airSpeed);
+    if (after > cap) { p.vx *= cap / after; p.vz *= cap / after; }
   }
 
-  if (p.grip <= 0) {
-    if (p.ground && sliding) {
-      const v = Math.hypot(p.vx, p.vz), k = Math.max(0, v - MODS.slide.friction * DT) / (v || 1);
-      p.vx *= k; p.vz *= k;
-    } else if (p.ground) {
-      let s = p.sprint ? MOVE.sprint : p.crouch ? MOVE.crouch : MOVE.walk;
-      s *= 1 - p.ads * (1 - MOVE.scopedMul);
-      if (mz < 0) s *= MOVE.backMul;
-      const k = Math.min(1, MOVE.groundAccel * DT);
-      p.vx += (wx * s - p.vx) * k;
-      p.vz += (wz * s - p.vz) * k;
-    } else {
-      // steer in the air without ever gaining speed beyond what you left the ground with
-      const before = Math.hypot(p.vx, p.vz);
-      p.vx += wx * MOVE.airAccel * DT;
-      p.vz += wz * MOVE.airAccel * DT;
-      const after = Math.hypot(p.vx, p.vz), cap = Math.max(before, MOVE.airSpeed);
-      if (after > cap) { p.vx *= cap / after; p.vz *= cap / after; }
-    }
-
-    if (p.jumpBuf > 0 && (p.ground || p.air < MOVE.coyote) && p.vy <= 0.01) {
-      p.vy = MOVE.jump;
-      p.ground = 0; p.air = MOVE.coyote; p.jumpBuf = 0; p.slideT = 0;
-      ev.jump = true;
-    }
-    p.vy = Math.max(-MOVE.maxFall, p.vy - MOVE.gravity * DT);
-    const fall = p.vy, was = p.ground;
-    move(p, world);
-    if (p.ground && !was && fall < -2.5) ev.land = -fall;
+  if (p.jumpBuf > 0 && (p.ground || p.air < MOVE.coyote) && p.vy <= 0.01) {
+    p.vy = MOVE.jump;
+    p.ground = 0; p.air = MOVE.coyote; p.jumpBuf = 0; p.slideT = 0;
+    ev.jump = true;
   }
-  if (p.ground) p.gripUsed = 0;
+  p.vy = Math.max(-MOVE.maxFall, p.vy - MOVE.gravity * DT);
+  const fall = p.vy, was = p.ground;
+  move(p, world);
+  if (p.ground && !was && fall < -2.5) ev.land = -fall;
 
   const eye = sliding ? MOVE.slideEye : p.crouch ? MOVE.crouchEye : MOVE.eye;
   p.eye += (eye - p.eye) * Math.min(1, DT * 12);

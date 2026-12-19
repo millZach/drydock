@@ -67,7 +67,6 @@ const on = {
   lost() { foundAt = 0; hud.banner('Opponent left. Back in the queue.', 3); },
   start(m) { foundAt = 0; rival = m.names[1 - m.you]; game.start(m); play(); },
   live() { hud.banner('Go', 0.8); sound.play('hitHead', { gain: 0.6 }); },
-  mods(m) { game.setMods(m.mods); },
   s(m) { if (game.mode === 'match') game.onSnap(m); },
   shot(m) { game.onShot(m); },
   kill(m) { game.onKill(m); },
@@ -127,10 +126,6 @@ for (const f of FIELDS) {
 // ---- leaving and entering play
 input.onLock = (locked) => { if (!locked && input.device !== 'pad') pause(); };
 input.onPause = () => { if (screen === null) pause(); else if (screen === 'pause') play(); };
-addEventListener('keydown', (e) => {
-  if (screen !== null || e.repeat) return;
-  if (/^Digit[123]$/.test(e.code)) game.toggleMod(Number(e.code[5]) - 1);
-});
 
 /** Walk the open menu with the stick or d-pad. */
 let navWait = 0;

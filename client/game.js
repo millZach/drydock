@@ -1,5 +1,5 @@
 // The player loop: read input, run ticks ahead of the server, correct when it disagrees, draw.
-import { BTN, DEFAULT_MODS, DT, GUN, LIFE, MATCH, MODS } from '../shared/config.js';
+import { BTN, DT, GUN, LIFE, MATCH } from '../shared/config.js';
 import { SPAWNS, TARGET_PATHS } from '../shared/map.js';
 import { newPlayer, stepPlayer, canFire, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
@@ -9,7 +9,7 @@ import { settings } from './settings.js';
 
 const RAD = Math.PI / 180, MOUSE = 0.0022, STICK = 3.7;
 const lerp = (a, b, k) => a + (b - a) * k;
-const CLOSE = { x: 0.01, y: 0.01, z: 0.01, vx: 0.05, vy: 0.05, vz: 0.05, ads: 0.05, bolt: 0.03, reload: 0.03, flinch: 0.03, grip: 0.03, hp: 1, ammo: 0, dead: 0, crouch: 0 };
+const CLOSE = { x: 0.01, y: 0.01, z: 0.01, vx: 0.05, vy: 0.05, vz: 0.05, ads: 0.05, bolt: 0.03, reload: 0.03, flinch: 0.03, hp: 1, ammo: 0, dead: 0, crouch: 0 };
 
 export class Game {
   constructor({ world, view, input, hud, sound, net }) {
@@ -17,7 +17,6 @@ export class Game {
     this.mode = 'idle';             // idle | practice | match
     this.live = false;              // false while a menu is open: the world runs, your hands don't
     this.assist = new Assist();
-    this.mods = { ...DEFAULT_MODS };
     this.orbit = 0;
     this.reset(SPAWNS[0][1]);
   }
@@ -44,7 +43,6 @@ export class Game {
     this.view.clear(); this.view.hidePlayers();
     this.down = 0; this.heads = 0;
     this.targets = TARGET_PATHS.map((path, i) => ({ path, i, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, ads: 0, hp: LIFE.hp, dead: false, backAt: 0, t: i * 1.7, speed: 1.6 + (i % 3) * 1.1 }));
-    this.hud.mods(this.mods);
     this.hud.show(true);
   }
 
@@ -54,18 +52,9 @@ export class Game {
     this.reset(m.spawn);
     this.net.resetClock();
     this.view.clear(); this.view.hidePlayers();
-    Object.assign(this, { side: m.you, names: m.names, score: [0, 0], liveAt: m.liveAt, endAt: m.endAt, limit: m.kills, mods: m.mods, over: false });
-    this.hud.mods(m.mods);
+    Object.assign(this, { side: m.you, names: m.names, score: [0, 0], liveAt: m.liveAt, endAt: m.endAt, limit: m.kills, over: false });
     this.hud.text('note', ''); this.hud.text('banner', '');
     this.hud.show(true);
-  }
-
-  setMods(mods) { this.mods = mods; this.hud.mods(mods); }
-  toggleMod(i) {
-    const k = Object.keys(MODS)[i];
-    if (!k) return;
-    if (this.mode === 'match') this.net.send({ t: 'mod', k, on: !this.mods[k] });
-    else this.setMods({ ...this.mods, [k]: !this.mods[k] });
   }
 
   onSpawn(m) {
@@ -108,7 +97,7 @@ export class Game {
     this.hist = this.hist.filter(h => h.cmd.s > m.a);
     if (then && Object.keys(CLOSE).every(k => Math.abs(then[k] - m.p[k]) <= CLOSE[k])) return;
     const old = this.p, p = { ...m.p };
-    for (const h of this.hist) { stepPlayer(p, h.cmd, this.world, this.mods, h.frozen); h.st = { ...p }; }
+    for (const h of this.hist) { stepPlayer(p, h.cmd, this.world, h.frozen); h.st = { ...p }; }
     const d = Math.hypot(old.x - p.x, old.y - p.y, old.z - p.z);
     this.corrections = (this.corrections || 0) + (then && d > 0.01 ? 1 : 0);
     if (d < 2) { this.err.x += old.x - p.x; this.err.y += old.y - p.y; this.err.z += old.z - p.z; }
@@ -180,7 +169,7 @@ export class Game {
     if (this.shot) { cmd.f = this.shot; this.shot = null; }
     this.prev = { ...p };
     const ads = p.ads, bolt = p.bolt, reload = p.reload;
-    const ev = stepPlayer(p, cmd, this.world, this.mods, frozen);
+    const ev = stepPlayer(p, cmd, this.world, frozen);
     if (this.mode === 'match') { this.hist.push({ cmd, frozen, st: { ...p } }); if (this.hist.length > 180) this.hist.shift(); }
     this.react(ev, { ads, bolt, reload });
     return cmd;
@@ -195,7 +184,6 @@ export class Game {
     if (was.ads === 1 && p.ads < 1) s.play('scopeOut', { gain: 0.3 });
     if (ev.land) { this.dipV -= Math.min(1.6, ev.land * 0.16); s.play(ev.land > 8 ? 'landHard' : 'land', { gain: Math.min(0.7, ev.land * 0.07) }); }
     if (ev.slide) s.play('land', { gain: 0.5, rate: 0.7 });
-    if (ev.grip) s.play('metal', { gain: 0.5, rate: 0.75 });
     const v = Math.hypot(p.vx, p.vz);
     if (p.ground && v > 1 && !p.slideT) { this.stride += v * DT; if (this.stride > 2.2) { this.stride = 0; s.play('step', { gain: p.crouch ? 0.08 : p.sprint ? 0.32 : 0.2 }); } }
   }
@@ -257,7 +245,7 @@ export class Game {
     this.winded = Math.max(0, this.winded - dt);
     this.swayT += dt;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 3);
-    const size = (p.crouch || p.grip ? 0.1 : 0.2) * (holding ? 0.08 : 1) * (this.winded > 0 ? 2 : 1) + move * 0.25;
+    const size = (p.crouch ? 0.1 : 0.2) * (holding ? 0.08 : 1) * (this.winded > 0 ? 2 : 1) + move * 0.25;
     const amt = size * RAD * Math.min(1, Math.max(0, this.scopedFor - 0.3) / 0.5), t = this.swayT;
     this.sway.y = lerp(this.sway.y, Math.sin(t * 0.9) * amt + Math.sin(t * 2.1) * amt * 0.25, Math.min(1, dt * 8));
     this.sway.p = lerp(this.sway.p, Math.sin(t * 1.35 + 1) * amt * 0.8, Math.min(1, dt * 8));

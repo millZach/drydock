@@ -1,12 +1,12 @@
 // What sits on top of the picture while you play.
-import { GUN, LIFE, MODS } from '../shared/config.js';
+import { GUN, LIFE } from '../shared/config.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export class Hud {
   constructor() {
-    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'mods', 'hp', 'breath', 'ammo', 'net'].map(k => [k, $(k)]));
+    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net'].map(k => [k, $(k)]));
     this.was = {};
     this.mark = 0; this.noteT = 0; this.bannerT = 0;
   }
@@ -22,14 +22,6 @@ export class Hud {
     this.el.feed.append(d);
     while (this.el.feed.children.length > 4) this.el.feed.firstChild.remove();
     setTimeout(() => d.remove(), 5000);
-  }
-
-  mods(mods) {
-    this.el.mods.replaceChildren(...Object.entries(MODS).map(([k, m], i) => {
-      const d = document.createElement('div'), b = document.createElement('b');
-      b.textContent = i + 1; d.append(b, `${m.label}: ${mods[k] ? 'on' : 'off'}`); d.className = mods[k] ? '' : 'off';
-      return d;
-    }));
   }
 
   frame(dt, s) {
