@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drydock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23c8602b' stroke-width='3'/%3E%3Cpath d='M16 3v10M16 19v10M3 16h10M19 16h10' stroke='%23c8602b' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/client/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="scope" aria-hidden="true">
+  <svg viewBox="-100 -100 200 200">
+    <g stroke="#0b0d0e" fill="none">
+      <path stroke-width="1.6" d="M-100 0H-42M42 0H100M0 42V100"/>
+      <path stroke-width=".35" d="M-42 0H-1.6M1.6 0H42M0 -100V-1.6M0 1.6V42"/>
+      <path stroke-width=".35" d="M-30 -1.6V1.6M-20 -1.6V1.6M-10 -1.6V1.6M10 -1.6V1.6M20 -1.6V1.6M30 -1.6V1.6M-1.6 10H1.6M-1.6 20H1.6M-1.6 30H1.6M-1.6 -10H1.6M-1.6 -20H1.6"/>
+      <circle r=".7" fill="#e0451f" stroke="none"/>
+    </g>
+    <text id="scope-info" x="26" y="38" font-size="5" fill="#f3f4f2" stroke="#0b0d0e" stroke-width="1.2" paint-order="stroke"></text>
+  </svg>
+</div>
+<div id="hurt" aria-hidden="true"></div>
+
+<div id="hud" hidden>
+  <div id="cross"></div>
+  <div id="marker"><i></i><i></i><i></i><i></i></div>
+  <div id="score"><span id="me"></span><b id="pts"></b><span id="them"></span><small id="clock"></small></div>
+  <div id="banner"></div>
+  <div id="note"></div>
+  <div id="feed"></div>
+  <div id="mods"></div>
+  <div id="life"><div><i id="hp"></i></div><div class="breath"><i id="breath"></i></div></div>
+  <div id="ammo"></div>
+  <div id="net"></div>
+</div>
+
+<main id="menu">
+  <section class="panel" id="p-home">
+    <h1>Drydock</h1>
+    <p class="sub">One rifle each. One headshot or two body shots. First to <span id="limit">10</span>.</p>
+    <label class="name">Name <input id="name" maxlength="16" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+    <button id="find" class="main">Find match</button>
+    <button id="join" class="main" hidden>Join private match</button>
+    <button id="friend">Play a friend</button>
+    <button id="range">Practice range</button>
+    <button class="to-settings">Settings</button>
+    <div id="lobby"><p id="counts">Connecting…</p><ul id="waiting"></ul></div>
+  </section>
+
+  <section class="panel" id="p-friend" hidden>
+    <h2>Play a friend</h2>
+    <p class="sub">Send this link. The match starts when they open it and join.</p>
+    <label class="name">Link <input id="link" readonly></label>
+    <button id="copy" class="main">Copy link</button>
+    <button id="friend-range">Practice while you wait</button>
+    <button class="to-lobby">Back to lobby</button>
+  </section>
+
+  <section class="panel" id="p-pause" hidden>
+    <h2 id="pause-title">Paused</h2>
+    <p class="sub" id="pause-sub"></p>
+    <button id="resume" class="main">Resume</button>
+    <button class="to-settings">Settings</button>
+    <button class="to-lobby" id="leave">Back to lobby</button>
+  </section>
+
+  <section class="panel" id="p-over" hidden>
+    <h2 id="over-title"></h2>
+    <p class="sub" id="over-sub"></p>
+    <table id="over-stats"></table>
+    <button id="again" class="main">Rematch</button>
+    <button class="to-lobby">Back to lobby</button>
+  </section>
+
+  <section class="panel" id="p-settings" hidden>
+    <h2>Settings</h2>
+    <div id="fields"></div>
+    <button id="settings-back" class="main">Done</button>
+  </section>
+
+  <aside id="keys">
+    <table>
+      <thead><tr><th></th><th>Mouse and keys</th><th>Controller</th></tr></thead>
+      <tbody>
+        <tr><td>Move, look</td><td>WASD, mouse</td><td>Sticks</td></tr>
+        <tr><td>Scope</td><td>Right mouse, hold</td><td>LT</td></tr>
+        <tr><td>Fire</td><td>Left mouse</td><td>RT</td></tr>
+        <tr><td>Zoom 4x / 8x</td><td>Wheel or Q</td><td>R3 or RB</td></tr>
+        <tr><td>Steady the scope</td><td>Shift</td><td>L3</td></tr>
+        <tr><td>Sprint</td><td>Shift</td><td>L3</td></tr>
+        <tr><td>Jump</td><td>Space</td><td>A</td></tr>
+        <tr><td>Crouch</td><td>C or Ctrl, hold</td><td>B</td></tr>
+        <tr><td>Reload</td><td>R</td><td>X</td></tr>
+        <tr class="new"><td>Slide</td><td>Crouch while sprinting</td><td>B while sprinting</td></tr>
+        <tr class="new"><td>Recoil jump</td><td colspan="2">Shoot while in the air. Aim down to go up.</td></tr>
+        <tr class="new"><td>Mag grip</td><td colspan="2">Hold jump beside steel. Let go to kick off.</td></tr>
+      </tbody>
+    </table>
+  </aside>
+</main>
+<script type="module" src="/client/main.js"></script>
+</body>
+</html>
