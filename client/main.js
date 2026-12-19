@@ -10,7 +10,7 @@ import { FIELDS, save, settings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
-const view = new View(canvas), input = new Input(canvas), hud = new Hud(), sound = new Sound();
+const view = new View(canvas, settings.quality), input = new Input(canvas), hud = new Hud(), sound = new Sound();
 
 let screen = 'home', backTo = 'home';
 let place = 'lobby';                 // what the server says: lobby | queue | room | found | match
@@ -114,7 +114,11 @@ $('name').addEventListener('change', () => { settings.name = $('name').value.tri
 for (const f of FIELDS) {
   const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output');
   l.append(f.label);
-  if (f.min === undefined) { i.type = 'checkbox'; i.checked = settings[f.k]; i.addEventListener('change', () => { settings[f.k] = i.checked; }); l.append(i); }
+  if (f.options) {
+    const s = document.createElement('select');
+    s.append(...f.options.map((v) => new Option(v[0].toUpperCase() + v.slice(1), v)));
+    s.value = settings[f.k]; s.addEventListener('change', () => { settings[f.k] = s.value; if (f.k === 'quality') view.quality(s.value); }); l.append(s);
+  } else if (f.min === undefined) { i.type = 'checkbox'; i.checked = settings[f.k]; i.addEventListener('change', () => { settings[f.k] = i.checked; }); l.append(i); }
   else {
     Object.assign(i, { type: 'range', min: f.min, max: f.max, step: f.step, value: settings[f.k] });
     const t = () => { o.textContent = f.step < 1 ? settings[f.k].toFixed(2) : settings[f.k]; };
@@ -155,8 +159,12 @@ function frame(now) {
   game.frame(dt);
   input.endFrame();
 }
-show('home');
-requestAnimationFrame(frame);
+// nothing starts until the dock is there: the first thing anyone sees is the finished place
+show('loading');
+view.world = game.world;
+view.load((k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
+  console.error(e); $('loading-text').textContent = `The dock did not load (${e.message}). Reload the page to try again.`;
+});
 
 // read by tools/play.mjs, which plays the game in two real browsers
 window.drydock = { game, net, view, input, settings, get screen() { return screen; }, get place() { return place; } };

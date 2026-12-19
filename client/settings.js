@@ -5,6 +5,7 @@ export const FIELDS = [
   { k: 'scopeSens', label: 'Scoped sensitivity', min: 0.3, max: 2, step: 0.05, def: 1 },
   { k: 'padSens', label: 'Stick sensitivity', min: 0.4, max: 2.5, step: 0.05, def: 1 },
   { k: 'fov', label: 'Field of view', min: 70, max: 110, step: 1, def: 90 },
+  { k: 'quality', label: 'Graphics', options: ['high', 'medium', 'low'], def: 'high' },
   { k: 'volume', label: 'Volume', min: 0, max: 1, step: 0.05, def: 0.7 },
   { k: 'assist', label: 'Controller aim assist', def: true },
   { k: 'invertY', label: 'Invert look', def: false },

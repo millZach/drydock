@@ -1,0 +1,175 @@
+// Bakes sky light and bounced light into a 3D grid: public/models/dock.light.bin.
+//   node tools/bake.mjs [--rays 96] [--step 0.5] [--threads 10]
+// Rays leave every grid point once; what they hit is kept, then light is passed round four times.
+import { readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+
+const TABLE = JSON.parse(readFileSync('client/materials.json', 'utf8')), SETS = JSON.parse(readFileSync('client/surfaces.json', 'utf8')).sets;
+const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
+const MIN = [-37, 0.25, -23], SPAN = [74, 14.5, 46];
+
+const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
+
+function load(names) {
+  const pos = [], mat = [];
+  for (const name of names) {
+    const f = readFileSync(`public/models/${name}.bin`), buf = f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength), n = new Uint32Array(buf, 4, 1)[0];
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+    for (const m of head.meshes) {
+      if (m.uv || m.min[0] > 70 || m.min[0] + m.size[0] < -70 || m.min[2] > 60 || m.min[2] + m.size[2] < -60) continue;
+      const at = 8 + n + m.at, u16 = new Uint16Array(buf, at, m.v * 8), u8 = new Uint8Array(buf, at, m.v * 16), idx = new Uint16Array(buf, at + m.v * 16, m.i);
+      for (const i of idx) for (let k = 0; k < 3; k++) pos.push(m.min[k] + u16[i * 8 + k] / 65535 * m.size[k]);
+      for (let i = 0; i < idx.length; i += 3) mat.push(u8[idx[i] * 16 + 6]);
+    }
+  }
+  return [pos, mat];
+}
+
+/** Average colour of each material, the way client/surface.js mixes it. */
+function albedos() {
+  const c = new THREE.Color();
+  return Object.values(TABLE.materials).map((m) => {
+    c.set(m.tint); const b = SETS[m.base].mean, u = SETS[m.under].mean, t = [c.r, c.g, c.b], gone = Math.min(0.35, m.rust * 0.5);
+    return t.map((v, i) => Math.min(0.8, ((v * (1 - m.keep) + b[i] * m.keep) * (1 - gone) + u[i] * gone) * (m.metal > 0.5 ? 0.7 : 1)));
+  });
+}
+
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
+
+if (isMainThread) {
+  const rays = arg('rays', 96), step = arg('step', 0.5), threads = arg('threads', Math.max(2, Math.min(10, os.cpus().length >> 1))), t0 = Date.now();
+  const res = SPAN.map((s) => Math.round(s / step) + 1), count = res[0] * res[1] * res[2];
+  const [pos, mat] = load(['shell', 'ship', 'crane', 'props', 'yard']);
+  const position = shared(Float32Array, pos.length); position.set(pos);
+  const kind = shared(Uint8Array, mat.length); kind.set(mat);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  const index = shared(Uint32Array, mat.length * 3); for (let i = 0; i < index.length; i++) index[i] = i;
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const bvh = new MeshBVH(g, { useSharedArrayBuffer: true, maxLeafSize: 8 });
+  console.log(`${mat.length} triangles, ${res.join(' x ')} points, ${rays} rays each, ${threads} threads; tree after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const data = {
+    rays, step, res, position, index, kind, tree: MeshBVH.serialize(bvh, { cloneBuffers: false }),
+    tri: shared(Int32Array, count * rays), dist: shared(Float32Array, count * rays), bad: shared(Uint8Array, count),
+    grid: [shared(Float32Array, count * 16), shared(Float32Array, count * 16)],
+  };
+  const pool = Array.from({ length: threads }, () => new Worker(new URL(import.meta.url), { workerData: data }));
+  const run = (job) => new Promise((done, fail) => {
+    let next = 0, open = 0; const rows = res[1] * res[2];
+    const feed = (w) => { if (next < rows) { open++; w.postMessage({ ...job, row: next++ }); } else if (!open) { for (const p of pool) p.removeAllListeners('message'); done(); } };
+    for (const w of pool) { w.on('message', () => { open--; feed(w); }); w.once('error', fail); feed(w); }
+  });
+  await run({ job: 'trace' }); console.log(`rays done after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  for (let i = 0; i < 4; i++) { await run({ job: 'light', from: i % 2 ? 1 : 0, to: i % 2 ? 0 : 1, first: i === 0 }); spread(data.grid[i % 2 ? 0 : 1], data.bad, res); }
+  for (const w of pool) await w.terminate();
+  write(data.grid[0], res, step);
+  console.log(`${data.bad.reduce((a, b) => a + b, 0)} points were inside something; finished in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+} else {
+  const { rays, step, res, position, index, kind, tree, tri, dist, bad, grid } = workerData;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
+  const bvh = MeshBVH.deserialize(tree, g, { setIndex: false }), alb = albedos(), sky = JSON.parse(readFileSync('art/build/sky.json', 'utf8'));
+  const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  // directions spread evenly over the sphere; each point turns the set by its own amount
+  const dirs = Array.from({ length: rays }, (_, i) => { const y = 1 - (2 * i + 1) / rays, r = Math.sqrt(1 - y * y), t = i * 2.399963; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
+  const dir = (i, p, out) => { const t = (p * 0.7548776662466927 % 1) * 6.283185, d = dirs[i], cs = Math.cos(t), sn = Math.sin(t); return out.set(d[0] * cs - d[2] * sn, d[1], d[0] * sn + d[2] * cs); };
+  const skyAt = (d, out) => {
+    if (d.y <= 0.004) { for (let k = 0; k < 3; k++) out[k] = sky.horizon[k] * L.sky * 0.45; return; }
+    let u = Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5 + sky.turn; u -= Math.floor(u);
+    const x = Math.min(127, Math.floor(u * 128)), y = Math.min(31, Math.floor((0.5 - Math.asin(Math.min(1, d.y)) / Math.PI) * 64));
+    for (let k = 0; k < 3; k++) out[k] = sky.small[(y * 128 + x) * 3 + k] * L.sky;
+  };
+  const normal = (t) => {
+    a.fromArray(position, index[t * 3] * 3); b.fromArray(position, index[t * 3 + 1] * 3); c.fromArray(position, index[t * 3 + 2] * 3);
+    return n.subVectors(b, a).cross(c.sub(a)).normalize();
+  };
+  const cell = new Float32Array(16);
+  const sample = (G, x, y, z) => {
+    const f = [x, y, z].map((v, i) => Math.max(0, Math.min(res[i] - 1.001, (v - MIN[i]) / step))), i0 = f.map(Math.floor), t = f.map((v, i) => v - i0[i]);
+    cell.fill(0);
+    for (let q = 0; q < 8; q++) {
+      const ox = q & 1, oy = (q >> 1) & 1, oz = q >> 2, w = (ox ? t[0] : 1 - t[0]) * (oy ? t[1] : 1 - t[1]) * (oz ? t[2] : 1 - t[2]);
+      if (w > 0) { const o = ((i0[0] + ox) + res[0] * ((i0[1] + oy) + res[1] * (i0[2] + oz))) * 16; for (let k = 0; k < 12; k++) cell[k] += G[o + k] * w; }
+    }
+    return cell;
+  };
+  const irradiance = (s, k, nx, ny, nz) => {
+    const o = k * 4, l0 = Math.max(1e-5, s[o + 3]), len = Math.hypot(s[o], s[o + 1], s[o + 2]), q = 0.5 + 0.5 * (len > 1e-6 ? (s[o] * nx + s[o + 1] * ny + s[o + 2] * nz) / len : 0);
+    const r = Math.min(0.92, len / l0), e = 1 + 2 * r, m = (1 - r) / (1 + r);
+    return Math.PI * l0 * (m + (1 - m) * (e + 1) * Math.max(0, q) ** e);
+  };
+  const at = (row) => { const iy = row % res[1], iz = Math.floor(row / res[1]); return [iy, iz, res[0] * (iy + res[1] * iz)]; };
+  parentPort.on('message', ({ job, row, from, to, first }) => {
+    const [iy, iz, base] = at(row), y = MIN[1] + iy * step, z = MIN[2] + iz * step, col = [0, 0, 0];
+    for (let ix = 0; ix < res[0]; ix++) {
+      const p = base + ix, x = MIN[0] + ix * step;
+      if (job === 'trace') {
+        let back = 0;
+        for (let i = 0; i < rays; i++) {
+          ray.origin.set(x, y, z); dir(i, p, ray.direction);
+          const h = bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400), o = p * rays + i;
+          if (!h) { tri[o] = -1; continue; }
+          normal(h.faceIndex);
+          if (n.dot(ray.direction) > 0) { back++; tri[o] = -2; dist[o] = h.distance; continue; }
+          // the sign of the distance remembers whether the sun shines there
+          let lit = n.dot(SUN) > 0;
+          if (lit) { ray.origin.addScaledVector(ray.direction, h.distance - 0.004).addScaledVector(n, 0.01); ray.direction.copy(SUN); lit = !bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400); }
+          tri[o] = h.faceIndex; dist[o] = lit ? h.distance : -h.distance;
+        }
+        bad[p] = back > rays * 0.2 ? 1 : 0;
+      } else {
+        const G = grid[from], out = grid[to], o = p * 16;
+        for (let k = 0; k < 16; k++) out[o + k] = 0;
+        if (bad[p]) continue;
+        for (let i = 0; i < rays; i++) {
+          const t = tri[p * rays + i], d = dir(i, p, ray.direction), open = t === -1;
+          if (open) skyAt(d, col);
+          else if (t === -2) col.fill(0);
+          else {
+            const s = dist[p * rays + i], m = alb[kind[t]], r = Math.abs(s); normal(t);
+            const e = first ? null : sample(G, x + d.x * r + n.x * step * 0.62, y + d.y * r + n.y * step * 0.62, z + d.z * r + n.z * step * 0.62), cs = s > 0 ? Math.max(0, n.dot(SUN)) : 0;
+            for (let k = 0; k < 3; k++) col[k] = m[k] / Math.PI * (POWER[k] * cs + (e ? irradiance(e, k, n.x, n.y, n.z) : 0));
+          }
+          for (let k = 0; k < 4; k++) { const v = k < 3 ? col[k] : open && d.y > 0 ? 1 : 0, q = o + k * 4; out[q] += v * d.x; out[q + 1] += v * d.y; out[q + 2] += v * d.z; out[q + 3] += v; }
+        }
+        for (let k = 0; k < 16; k++) out[o + k] /= rays;
+      }
+    }
+    parentPort.postMessage(0);
+  });
+}
+
+/** Points inside solids take the average of good neighbours, so light does not go dark beside a wall. */
+function spread(G, bad, res) {
+  const state = Uint8Array.from(bad);
+  for (let ring = 0; ring < 6; ring++) {
+    const was = Uint8Array.from(state);
+    for (let z = 0; z < res[2]; z++) for (let y = 0; y < res[1]; y++) for (let x = 0; x < res[0]; x++) {
+      const p = x + res[0] * (y + res[1] * z);
+      if (!was[p]) continue;
+      const sum = new Float64Array(16); let n = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy, Z = z + dz;
+        if (X < 0 || Y < 0 || Z < 0 || X >= res[0] || Y >= res[1] || Z >= res[2]) continue;
+        const q = X + res[0] * (Y + res[1] * Z);
+        if (!was[q]) { const w = 1 / (dx * dx + dy * dy + dz * dz); n += w; for (let k = 0; k < 16; k++) sum[k] += G[q * 16 + k] * w; }
+      }
+      if (n) { for (let k = 0; k < 16; k++) G[p * 16 + k] = sum[k] / n; state[p] = 0; }
+    }
+  }
+}
+
+function write(G, res, step) {
+  const count = res[0] * res[1] * res[2], mean = new Uint16Array(count * 4), dir = new Int8Array(count * 12);
+  let max = 0; for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) max = Math.max(max, G[i * 16 + c * 4 + 3]);
+  for (let c = 0; c < 4; c++) for (let i = 0; i < count; i++) {
+    const o = i * 16 + c * 4, m = G[o + 3];
+    mean[c * count + i] = Math.round(Math.sqrt(m / (c < 3 ? max : 1)) * 65535);
+    for (let k = 0; k < 3; k++) dir[(c * count + i) * 3 + k] = m > 1e-6 ? Math.round(Math.max(-1, Math.min(1, G[o + k] / m)) * 127) : 0;
+  }
+  let head = JSON.stringify({ min: MIN, res, step, max }); while ((head.length + 4) % 4) head += ' ';
+  const out = Buffer.concat([Buffer.from(new Uint32Array([head.length]).buffer), Buffer.from(head), Buffer.from(mean.buffer), Buffer.from(dir.buffer)]);
+  writeFileSync('public/models/dock.light.bin', out);
+  console.log(`dock.light.bin ${(out.length / 1e6).toFixed(1)} MB, brightest ${max.toFixed(2)}`);
+}

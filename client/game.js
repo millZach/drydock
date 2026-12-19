@@ -71,6 +71,7 @@ export class Game {
       this.sound.rifle(m.o, false);
       // one that hits you ends at your eye, so stop it short of the camera
       const d = [0, 1, 2].map(i => m.end[i] - m.o[i]), cut = m.hit ? Math.max(0, 1 - 1.2 / Math.hypot(...d)) : 1;
+      this.view.flash([m.o[0], m.o[1] - 0.12, m.o[2]], m.end);
       this.view.trail([m.o[0], m.o[1] - 0.12, m.o[2]], m.o.map((v, i) => v + d[i] * cut));
       if (m.n) this.hitWall(m.end, m.n);
       if (m.hit) { this.hurt = 1; this.kick.vp += 1.6; this.kick.vy += (Math.random() - 0.5) * 2; this.sound.play(m.hit === 2 ? 'headshot' : 'flesh', { gain: 0.9 }); this.input.rumble(0.8, 160); }
@@ -196,7 +197,7 @@ export class Game {
     this.view.trail([0, 1, 2].map(i => o[i] + d[i] * 1.6 + right[i] * side - (i === 1 ? low : 0)), r.end);
     if (r.n) this.hitWall(r.end, r.n);
     this.sound.rifle(null, true);
-    this.view.rifle.fired();
+    this.view.fired(this.p.ads);
     this.kick.vp += flung ? 0.5 : 1.0; this.kick.vy += (Math.random() - 0.5) * 0.5;
     this.input.rumble(1, 120);
     if (this.mode !== 'practice' || !r.target) return;
@@ -211,7 +212,7 @@ export class Game {
   hitWall(at, n) {
     const h = this.world.raycast(at[0] + n[0] * 0.2, at[1] + n[1] * 0.2, at[2] + n[2] * 0.2, -n[0], -n[1], -n[2], 0.4);
     if (!h || h.solid.mat === 'bound') return;
-    this.view.impact(at, n); this.sound.impact(h.solid.mat, at);
+    this.view.impact(at, n, h.solid.mat); this.sound.impact(h.solid.mat, at);
   }
 
   moveTargets(dt) {
@@ -265,6 +266,7 @@ export class Game {
       this.foeSteps(was, this.foe);
     } else this.targets.forEach((x, i) => this.view.drawPlayer(i, x, dt));
 
+    this.view.drawSelf(p.dead ? null : { x: pos[0] - e.x, y: pos[1] - p.eye, z: pos[2] - e.z, yaw, pitch, eye: p.eye, ads: p.ads, ground: p.ground }, dt);
     this.view.rifle.update(dt, p, { dyaw, dpitch });
     this.sound.listen(pos, yaw, pitch);
     const d = aimDir(yaw, pitch), far = p.ads > 0.6 ? this.world.raycast(...pos, ...d, GUN.range) : null;

@@ -36,11 +36,17 @@
 </div>
 
 <main id="menu">
-  <section class="panel" id="p-home">
+  <section class="panel" id="p-loading">
+    <h1>Drydock</h1>
+    <p class="sub" id="loading-text">Loading the dock</p>
+    <div class="bar"><i id="loaded"></i></div>
+  </section>
+
+  <section class="panel" id="p-home" hidden>
     <h1>Drydock</h1>
     <p class="sub">One rifle each. One headshot or two body shots. First to <span id="limit">10</span>.</p>
     <label class="name">Name <input id="name" maxlength="16" placeholder="Player" autocomplete="off" spellcheck="false"></label>
-    <button id="find" class="main">Find match</button>
+    <button id="find" class="main" disabled>Find match</button>
     <button id="join" class="main" hidden>Join private match</button>
     <button id="friend">Play a friend</button>
     <button id="range">Practice range</button>

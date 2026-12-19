@@ -1,0 +1,197 @@
+// The one material every modeled thing in the dock uses. A surface is two scans (paint over rust, worn concrete over
+// dirt) mixed by noise, edge wear and age; which two, and how much, comes from materials.json through a small table.
+import * as THREE from 'three';
+import TABLE from './materials.json';
+import SURF from './surfaces.json';
+import { LIGHT_GLSL, U, lightFragment } from './light.js';
+
+const SETS = Object.keys(TABLE.sets);
+export const NAMES = Object.keys(TABLE.materials);
+
+export const maps = { colorMap: { value: null }, shapeMap: { value: null }, table: { value: null }, noise3: { value: null }, atlas: { value: null } };
+
+function makeTable() {
+  const rows = NAMES.length + SETS.length, px = new Float32Array(rows * 16), c = new THREE.Color();
+  NAMES.forEach((n, i) => {
+    const m = TABLE.materials[n], base = SETS.indexOf(m.base), under = SETS.indexOf(m.under);
+    c.set(m.tint);
+    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, SURF.sets[m.base].rough, base, under, 1 / TABLE.sets[m.base], 1 / TABLE.sets[m.under]], i * 16);
+  });
+  SETS.forEach((s, i) => px.set(SURF.sets[s].mean, (NAMES.length + i) * 16));     // average colour of each scan, below the materials
+  const t = new THREE.DataTexture(px, 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
+  return t;
+}
+
+/** Tiling 3D noise: several octaves in r and, unrelated, in g. Mean 0.5, most values within 0.2 to 0.8. */
+function makeNoise(n = 64) {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const out = new Uint8Array(n ** 3 * 2);
+  for (let c = 0; c < 2; c++) {
+    const sum = new Float32Array(n ** 3); let amp = 1;
+    for (const f of [4, 8, 16, 32]) {
+      const g = Float32Array.from({ length: f ** 3 }, rnd), s = f / n;
+      const ax = Array.from({ length: n }, (_, i) => { const v = i * s, a = Math.floor(v), t = v - a; return [a, (a + 1) % f, t * t * (3 - 2 * t)]; });
+      const at = (i, j, k) => g[i + f * (j + f * k)], mix = (a, b, t) => a + (b - a) * t;
+      for (let z = 0, o = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, o++) {
+        const [x0, x1, tx] = ax[x], [y0, y1, ty] = ax[y], [z0, z1, tz] = ax[z];
+        sum[o] += amp * mix(mix(mix(at(x0, y0, z0), at(x1, y0, z0), tx), mix(at(x0, y1, z0), at(x1, y1, z0), tx), ty), mix(mix(at(x0, y0, z1), at(x1, y0, z1), tx), mix(at(x0, y1, z1), at(x1, y1, z1), tx), ty), tz);
+      }
+      amp *= 0.55;
+    }
+    const m = sum.reduce((a, b) => a + b) / sum.length, sd = Math.sqrt(sum.reduce((a, b) => a + (b - m) ** 2, 0) / sum.length);
+    for (let i = 0; i < sum.length; i++) out[i * 2 + c] = Math.max(0, Math.min(255, Math.round((0.5 + (sum[i] - m) / sd * 0.16) * 255)));
+  }
+  const t = new THREE.Data3DTexture(out, n, n, n);
+  t.format = THREE.RGFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+}
+
+export const loadSteps = SETS.length * 2;
+
+/** Loads the scans into two texture arrays. size is 2048, or 1024 for machines short on video memory. */
+export async function loadSurfaces(renderer, size, onStep = () => {}) {
+  maps.table.value = makeTable();
+  maps.noise3.value = makeNoise();
+  const gl = renderer.getContext(), handle = (t) => renderer.properties.get(t).__webglTexture;
+  const array = (srgb) => {
+    const t = new THREE.DataArrayTexture(null, size, size, SETS.length);
+    t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.generateMipmaps = true; t.needsUpdate = true; t.source.dataReady = false;   // allocate now, fill layer by layer
+    renderer.initTexture(t);
+    return t;
+  };
+  maps.colorMap.value = array(true); maps.shapeMap.value = array(false);
+  await Promise.all(SETS.flatMap((s, layer) => [['c', maps.colorMap.value], ['n', maps.shapeMap.value]].map(async ([kind, tex]) => {
+    const res = await fetch(`${import.meta.env.BASE_URL}textures/${s}-${kind}.avif`);
+    if (!res.ok) throw new Error(`${s}-${kind}: ${res.status}`);
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(size !== 2048 && { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) });
+    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, handle(tex));
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+    bmp.close(); onStep();
+  })));
+  for (const t of [maps.colorMap.value, maps.shapeMap.value]) { renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, handle(t)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+  renderer.state.unbindTexture();
+}
+
+export async function loadAtlas(renderer) {
+  const res = await fetch(`${import.meta.env.BASE_URL}textures/marks.webp`);
+  if (!res.ok || !/image/.test(res.headers.get('content-type') ?? '')) return;
+  const t = maps.atlas.value = new THREE.Texture(await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+}
+
+const VERTEX = /* glsl */`
+attribute vec2 kind; attribute vec2 oct; attribute vec4 data;
+varying vec3 vWorld, vLocal; varying vec3 vGeo, vOwn; varying vec2 vAge; flat varying ivec3 vKind;
+#ifdef DECAL
+attribute vec2 cell; varying vec2 vCell;
+#endif
+`;
+const FRAGMENT = /* glsl */`
+varying vec3 vWorld, vLocal; varying vec3 vGeo, vOwn; varying vec2 vAge; flat varying ivec3 vKind;
+uniform mat3 normalMatrix; uniform highp sampler2DArray colorMap, shapeMap; uniform highp sampler2D table; uniform highp sampler3D noise3;
+#ifdef DECAL
+varying vec2 vCell; uniform sampler2D atlas;
+#endif
+${LIGHT_GLSL}
+`;
+const SURFACE = /* glsl */`
+  vec4 m0 = texelFetch(table, ivec2(0, vKind.x), 0), m1 = texelFetch(table, ivec2(1, vKind.x), 0), m2 = texelFetch(table, ivec2(2, vKind.x), 0), m3 = texelFetch(table, ivec2(3, vKind.x), 0);
+  vec3 geoWorld = normalize(vGeo), own = normalize(vOwn);
+  vec2 uv = vKind.y == 0 ? vLocal.zy : vKind.y == 1 ? vLocal.xz : vLocal.xy;
+  uv += fract(float(vKind.z) * vec2(0.618034, 0.754878)) * 7.0; uv.y = -uv.y;
+  vec3 ua = vec3(uv * m3.z, m3.x), ub = vec3(uv * m3.w, m3.y);
+  vec3 ca = texture(colorMap, ua).rgb, cb = texture(colorMap, ub).rgb, sa = texture(shapeMap, ua).rgb, sb = texture(shapeMap, ub).rgb;
+  vec3 ma = texelFetch(table, ivec2(0, ${NAMES.length} + int(m3.x)), 0).rgb, mb = texelFetch(table, ivec2(0, ${NAMES.length} + int(m3.y)), 0).rgb;
+  float la = luminance(ca) / luminance(ma);
+  // seen small, a scan's blotches repeat visibly: let them fade into the average
+  float lod = 11.0 + log2(max(max(length(dFdx(ua.xy)), length(dFdy(ua.xy))), 1e-6));
+  la = mix(la, 1.0, smoothstep(4.0, 6.2, lod)); ca = mix(ca, ma, smoothstep(4.5, 7.0, lod) * 0.8);
+
+  // noise lives in the thing's own space, so it stays put when the thing moves
+  vec2 nBig = texture(noise3, vLocal / 9.0).rg, nMid = texture(noise3, vLocal / 2.3 + 0.37).rg, nFine = texture(noise3, vLocal / 0.55 + 0.71).rg;
+  float n = nBig.r * 0.35 + nMid.g * 0.45 + nFine.r * 0.35 - 0.075;
+  float side = 1.0 - abs(own.y), grime = vAge.y, wear = vAge.x;
+  float run = texture(noise3, vec3(vLocal.x, vLocal.y * 0.055, vLocal.z) / 1.5).g * 0.65 + texture(noise3, vec3(vLocal.x, vLocal.y * 0.04, vLocal.z) / 0.42 + 0.2).r * 0.35;
+  float age = m1.x * (0.3 + 1.15 * grime) + wear * m1.y * (0.35 + 0.9 * nMid.r) + side * m1.z * (run - 0.46) * 1.5;
+  float edge = n + age + (la - 1.0) * 0.1 - 0.94;
+  float gone = clamp(edge * 14.0, 0.0, 1.0);                    // top layer worn through
+  float halo = smoothstep(-0.16, 0.02, edge);                    // staining around it
+
+  vec3 top = mix(m0.rgb * pow(clamp(la, 0.05, 4.0), 0.75), ca, m0.a);
+  top *= 0.86 + 0.28 * nBig.g;                                   // nothing big is one even colour
+  vec3 stain = mb / max(max(mb.r, mb.g), mb.b);
+  top *= mix(vec3(1.0), stain * 0.9, halo * 0.62);
+  float rough = m1.w < 0.0 ? sa.b : clamp(m1.w + (sa.b - m2.w) * 0.9 + (nMid.r - 0.5) * 0.16 + halo * 0.14, 0.05, 1.0);
+  vec3 bump = mix(vec3(sa.xy, 0.0), vec3(sb.xy, 0.0), gone) * 2.0 - 1.0;
+  float metal = m2.x * (1.0 - gone);
+#ifdef DECAL
+  vec4 mark = texture2D(atlas, vCell);
+  top = mark.rgb * (0.86 + 0.28 * nBig.g) * mix(vec3(1.0), stain * 0.9, halo * 0.62) * mix(1.0, pow(clamp(la, 0.05, 4.0), 0.75), 0.6);
+  diffuseColor.a = mark.a * (1.0 - gone) * (1.0 - 0.7 * smoothstep(0.15, 0.6, grime) * smoothstep(0.62, 0.86, nFine.g * 0.6 + n * 0.5 + grime * 0.12 - 0.05));
+  metal = 0.0; rough = max(rough, 0.5); gone = 0.0;
+#endif
+  vec3 skin = mix(top, cb * (0.8 + 0.4 * nMid.g), gone);
+  rough = mix(rough, sb.b, gone);
+
+  // dust settles on top of things and gets kicked up near the ground
+  float low = exp(-max(vWorld.y, 0.0) * 2.6) * side, dust = clamp((max(own.y, 0.0) * 0.35 * grime + low * 0.55) * smoothstep(0.3, 0.75, nMid.r * 0.6 + nFine.g * 0.4), 0.0, 1.0);
+  skin = mix(skin, vec3(0.235, 0.215, 0.185), dust * (1.0 - m2.y) * 0.8); rough = mix(rough, 0.95, dust);
+
+  // the tide line: dark and green below, chalky above
+  if (m2.z > 0.0) {
+    float h = vWorld.y + (nMid.r - 0.5) * 1.5 + (run - 0.5) * 1.6;
+    skin = mix(skin, skin * vec3(0.42, 0.47, 0.36), smoothstep(2.0, 0.5, h) * 0.85 * m2.z);
+    skin = mix(skin, vec3(0.62, 0.60, 0.55), smoothstep(0.52, 0.72, run) * smoothstep(1.2, 2.2, h) * smoothstep(5.2, 3.2, h) * 0.4 * m2.z);
+  }
+  // standing water finds the low spots
+  float wet = 0.0, pool = 0.0;
+  if (m2.y > 0.0 && geoWorld.y > 0.7) {
+    float lowSpot = texture(noise3, vec3(vWorld.x, 3.1, vWorld.z) / 17.0).g * 0.72 + texture(noise3, vec3(vWorld.x, 7.7, vWorld.z) / 4.1).r * 0.28 + (1.0 - la) * 0.05;
+    lowSpot = (lowSpot - 0.5) * m2.y + 0.5;
+    wet = smoothstep(0.545, 0.625, lowSpot); pool = smoothstep(0.615, 0.645, lowSpot);
+    skin *= mix(1.0, 0.5, wet); rough = mix(mix(rough, 0.42, wet), 0.035, pool); bump.xy *= 1.0 - pool; metal = 0.0;
+  }
+  diffuseColor.rgb = skin;
+`;
+const NORMAL = /* glsl */`
+  vec3 tl = vKind.y == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), bl = vKind.y == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  tl = normalize(tl - own * dot(own, tl)); bl = normalize(bl - own * dot(own, bl));
+  bump.xy *= 0.95;
+  // a chipped edge has a lip that catches the light
+  vec2 lip = vec2(dFdx(gone), dFdy(gone)) * 0.0011;
+  vec3 px = dFdx(vWorld), py = dFdy(vWorld), r1 = cross(py, geoWorld), r2 = cross(geoWorld, px);
+  float det = dot(px, r1); vec3 lift = (r1 * lip.x + r2 * lip.y) * sign(det) / max(abs(det), 1e-9);
+  vec3 bent = own * sqrt(max(0.05, 1.0 - dot(bump.xy, bump.xy))) + tl * bump.x + bl * bump.y;
+  normal = normalize(normalMatrix * bent);
+  normal = normalize(normal + (viewMatrix * vec4(clamp(lift, -0.6, 0.6), 0.0)).xyz * (1.0 - pool));
+`;
+
+export function surfaceMaterial({ decal = false, ao = true } = {}) {
+  const m = new THREE.MeshStandardMaterial({ transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  if (decal) m.defines = { ...m.defines, DECAL: '' };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U, maps);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}`)
+      .replace('#include <beginnormal_vertex>', `
+        vec3 objectNormal = vec3(oct, 1.0 - abs(oct.x) - abs(oct.y));
+        if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0);
+        objectNormal = normalize(objectNormal);`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vLocal = transformed; vOwn = objectNormal;
+        vGeo = (vec4(normalize(transformedNormal), 0.0) * viewMatrix).xyz;
+        vAge = data.yz / 255.0; vKind = ivec3(int(kind.x), int(kind.y), int(data.x));
+        #ifdef DECAL
+        vCell = cell;
+        #endif`);
+    s.fragmentShader = lightFragment(s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', FRAGMENT)
+      .replace('#include <map_fragment>', SURFACE)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+      .replace('#include <normal_fragment_maps>', NORMAL), { ao });
+  };
+  m.customProgramCacheKey = () => `surface${decal ? 1 : 0}${ao ? 1 : 0}`;
+  return m;
+}

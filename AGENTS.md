@@ -17,7 +17,10 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
 - **`cmd.f` describes the last frame drawn**, not the next one. Changing the order inside
   `Game.frame` moves every shot by a frame of mouse travel.
 - **What you see is what stops a bullet.** The map's meshes and its collision come from the same list
-  (`shared/map.js`). When modeled art replaces the boxes, collision has to follow it.
+  (`shared/map.js`). Move a model and its collision together, then run `node tools/fit.mjs`: it fires shots
+  at the art and at the collision and compares them.
+- **The soldier's head is drawn where head shots count.** `client/soldier.js` places the head first, from
+  the eye height the server sends, and hangs the body from it. Keep it in step with `shared/hit.js`.
 
 ## Run it
 
@@ -26,6 +29,21 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
     npm run build && npm start
 
 `PORT` and `HOST` change the address. Add `?lag=100&jitter=20` to the page to play with a worse connection.
+
+## Art
+
+Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.py` writes
+`public/models/<name>.bin`. Finished models and textures are in the repo, so playing needs no Blender.
+
+    python art/fetch.py && python art/pack.py   # scans from Poly Haven into public/textures
+    bash tools/model.sh rifle soldier           # rebuild models
+    node tools/bake.mjs                         # light bounced round the dock; after changing big shapes
+    node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
+    sh tools/frames.sh                          # the bolt and the reload, frame by frame
+
+`art/marks.py` draws every painted number and sign into one atlas. Changing it moves the others, so rebuild
+every model that has marks. `client/materials.json` names the finishes: `materials` for the dock
+(`surface.js`), `gear` for things held or worn (`gear.js`). `client/light.js` owns sun, shade, sky and haze.
 
 ## Prove a change
 

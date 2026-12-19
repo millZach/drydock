@@ -1,21 +1,47 @@
-// Frame times at 2560x1440 from the crane, the widest view in the dock. Run it with nothing else going.
-//   node tools/perf.mjs [--url ...]
+// Frame times from the widest views in the dock. Run it with nothing else going.
+//   node tools/perf.mjs [--url ...] [--size 2560x1440] [--quality high] [--parts 1]
 import { chromium } from 'playwright';
 
-const i = process.argv.indexOf('--url'), url = i < 0 ? 'http://127.0.0.1:5180' : process.argv[i + 1];
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
+const [width, height] = arg('size', '2560x1440').split('x').map(Number);
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
-const page = await browser.newPage({ viewport: { width: 2560, height: 1440 } });
-await page.goto(url);
-await page.waitForFunction(() => !document.getElementById('find').disabled);
+const page = await browser.newPage({ viewport: { width, height } });
+await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify({ quality: q })), arg('quality', 'high'));
+await page.goto(arg('url', 'http://127.0.0.1:5180'));
+await page.waitForFunction(() => window.drydock?.view.ready && !document.getElementById('find').disabled, null, { timeout: 90000 });
 await page.click('#range');
 await page.waitForFunction(() => window.drydock.game.live);
-console.log(await page.evaluate(async () => {
-  const g = drydock.game, gl = drydock.view.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-  Object.assign(g.p, { x: 0.5, y: 10, z: 16 }); g.prev = { ...g.p }; g.yaw = 0.3; g.pitch = -0.25;
-  const cpu = [], gaps = []; let last = 0;
-  const frame = g.frame.bind(g); g.frame = (dt) => { const t = performance.now(); frame(dt); cpu.push(performance.now() - t); };
-  await new Promise((done) => { const f = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 900) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
-  const at = (a, q) => +[...a].sort((x, y) => x - y)[Math.floor(a.length * q)].toFixed(2);
-  return { gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', frameMs: { median: at(gaps, 0.5), p99: at(gaps, 0.99), worst: at(gaps, 0.999) }, scriptMs: { median: at(cpu, 0.5), p99: at(cpu, 0.99) }, triangles: drydock.view.renderer.info.render.triangles };
-}));
+const out = await page.evaluate(async (parts) => {
+  const g = drydock.game, v = drydock.view, r = v.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  const at = (a, q) => +[...a].sort((x, y) => x - y)[Math.floor(a.length * q)].toFixed(2), px = new Uint8Array(4);
+  // free running: what a player gets. finished: every frame waits for the GPU, so its time is the whole cost of a frame
+  const run = async (n, wait) => {
+    const gaps = []; let last = 0; const frame = v.render.bind(v);
+    if (wait) v.render = (...a) => { frame(...a); r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+    await new Promise((done) => { const f = (t) => { const now = performance.now(); if (last) gaps.push(now - last); last = now; if (gaps.length < n) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
+    delete v.render; return gaps.slice(20);
+  };
+  const views = { crane: [0.3, 10, 14, 0.3, -0.25], lane: [33, 0, 6.2, 1.57, 0.02], hull: [12, 0, 2.2, 1.9, 0], wall: [9, 0, 7.6, 3.14, 0] }, res = {};
+  g.tick = () => ({});
+  for (const [k, [x, y, z, yaw, pitch]] of Object.entries(views)) {
+    Object.assign(g.p, { x, y, z, vx: 0, vy: 0, vz: 0 }); g.prev = { ...g.p }; g.yaw = yaw; g.pitch = pitch; await run(40, true);
+    const a = await run(220, true); res[k] = { finishedMs: at(a, 0.5), p99: at(a, 0.99), calls: r.info.render.calls, ktris: Math.round(r.info.render.triangles / 1000) };
+  }
+  const free = await run(700, false), mean = free.reduce((a, b) => a + b) / free.length;
+  res.free = { view: 'wall', fps: Math.round(1000 / mean), meanMs: +mean.toFixed(2) };
+  if (parts) {
+    const [x, y, z, yaw, pitch] = views.lane; Object.assign(g.p, { x, y, z }); g.prev = { ...g.p }; g.yaw = yaw; g.pitch = pitch;
+    const cost = async (name, on, off) => { on(); await run(40, true); res[name] = at(await run(160, true), 0.5); off(); };
+    const f = v.frame;
+    await cost('lane, as it is', () => {}, () => {});
+    await cost('no contact shadows', () => f.quality({ samples: 4, ao: false }), () => f.quality({ samples: 4, ao: true }));
+    await cost('2x antialiasing', () => f.quality({ samples: 2, ao: true }), () => f.quality({ samples: 4, ao: true }));
+    await cost('no antialiasing', () => f.quality({ samples: 0, ao: true }), () => f.quality({ samples: 4, ao: true }));
+    const cast = v.day.castPlayers; await cost('no player shadows', () => { v.day.castPlayers = () => {}; }, () => { v.day.castPlayers = cast; });
+    const paint = v.scene.children.filter((o) => o.isMesh && o.material.defines?.DECAL !== undefined); await cost('no painted marks', () => paint.forEach((o) => { o.visible = false; }), () => paint.forEach((o) => { o.visible = true; }));
+    await cost('half the pixels', () => { v.q = { ...v.q, scale: 0.707 }; v.resize(); }, () => { v.q = { ...v.q, scale: 1 }; v.resize(); });
+  }
+  return { gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', drawn: `${r.domElement.width}x${r.domElement.height}`, ...res };
+}, arg('parts', '0') === '1');
+console.log(JSON.stringify(out, null, 1));
 await browser.close();

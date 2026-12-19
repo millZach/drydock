@@ -1,101 +1,92 @@
-// Everything drawn: the dock, the other player, bullet trails and the rifle in your hands.
+// Everything drawn: the dock, the other player, what shots leave behind, and the rifle in your hands.
 import * as THREE from 'three';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { SOLIDS, solidTriangles } from '../shared/map.js';
-import { bodyOf } from '../shared/hit.js';
+import { MeshBVH } from 'three-mesh-bvh';
 import { GUN } from '../shared/config.js';
+import { Daylight, SUN, U } from './light.js';
+import { Effects } from './fx.js';
+import { Frame } from './frame.js';
+import { loadModel } from './model.js';
+import { loadAtlas, loadSteps, loadSurfaces, maps, surfaceMaterial } from './surface.js';
+import { makeSea } from './sea.js';
+import { gearMaterial } from './gear.js';
 import { Rifle } from './rifle.js';
+import { Soldier } from './soldier.js';
 
-const COLORS = { floor: 0x8d908f, concrete: 0xa9aaa6, wall: 0x999c9b, steel: 0x6c7b87, container: 0x7d8a86, crane: 0xb0956a, crate: 0x9a8871, timber: 0x84776a };
-const UP = new THREE.Vector3(0, 1, 0);
-
-/** A faint 1 m grid with a stronger line every 4 m, so distance and speed can be read on grey. */
-function gridTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = i ? 'rgba(0,0,0,.10)' : 'rgba(0,0,0,.26)';
-    g.fillRect(i * 128, 0, i ? 2 : 4, 512); g.fillRect(0, i * 128, 512, i ? 2 : 4);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+const MODELS = ['shell', 'ship', 'crane', 'props', 'yard'];
+/** Textures and shadow size are read once, at load. The rest can change while playing. */
+export const QUALITY = {
+  high: { textures: 2048, shadow: 8192, samples: 4, ao: true, scale: 1 },
+  medium: { textures: 1024, shadow: 4096, samples: 4, ao: true, scale: 0.8 },
+  low: { textures: 1024, shadow: 4096, samples: 2, ao: false, scale: 0.65 },
+};
+const MAX_PIXELS = 3840 * 2160, SHOWS = 3;        // layer 3: whatever casts a moving shadow
+const KIND = { steel: 'metal', container: 'metal', crane: 'metal', crate: 'wood', timber: 'wood' };
 
 export class View {
-  constructor(canvas) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.shadowMap.enabled = true;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
-    r.autoClear = false;
+  constructor(canvas, quality = 'high') {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    r.autoClear = false; r.info.autoReset = false;
+    this.q = QUALITY[quality] ?? QUALITY.high;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xb9c8d2);
-    this.scene.fog = new THREE.Fog(0xb9c8d2, 70, 240);
-    this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1500);
     this.camera.rotation.order = 'YXZ';
-
-    const sun = new THREE.DirectionalLight(0xfff1dc, 2.7);
-    sun.position.set(-24, 46, 20);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
-    Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 34, bottom: -34, near: 1, far: 120 });
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-    this.scene.add(sun, new THREE.HemisphereLight(0xdbe6ee, 0xb3aa9d, 2.7));
-
-    this.buildDock();
-    this.avatars = [];
-    this.trails = [];
-    this.puffs = [];
-    this.marks = [];
-    this.puffGeo = new THREE.SphereGeometry(1, 8, 6);
-    this.markGeo = new THREE.CircleGeometry(0.045, 10);
-    this.markMat = new THREE.MeshBasicMaterial({ color: 0x24211f, polygonOffset: true, polygonOffsetFactor: -2 });
-
+    this.day = new Daylight(r); this.scene.add(this.day.sun);
+    this.frame = new Frame(r, this.q);
+    this.avatars = []; this.solid = [];
     this.rifle = new Rifle();
+    this.ready = false;
     this.resize();
     addEventListener('resize', () => this.resize());
   }
 
-  buildDock() {
-    const map = gridTexture(), byMat = new Map();
-    for (const s of SOLIDS) {
-      if (s.mat === 'bound') continue;
-      if (!byMat.has(s.mat)) byMat.set(s.mat, []);
-      byMat.get(s.mat).push(...solidTriangles(s));
-    }
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
-    for (const [mat, tris] of byMat) {
-      const pos = [], uv = [];
-      for (let i = 0; i < tris.length; i += 3) {
-        n.copy(a.subVectors(b.set(...tris[i + 1]), new THREE.Vector3(...tris[i]))).cross(b.set(...tris[i + 2]).sub(new THREE.Vector3(...tris[i])));
-        const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-        for (let k = 0; k < 3; k++) {
-          const [x, y, z] = tris[i + k];
-          pos.push(x, y, z);
-          if (ay >= ax && ay >= az) uv.push(x / 4, z / 4); else if (ax > az) uv.push(z / 4, y / 4); else uv.push(x / 4, y / 4);
-        }
+  /** Fetch and prepare everything. onStep gets how much is done, 0 to 1. */
+  async load(onStep = () => {}) {
+    const total = loadSteps + MODELS.length + 7; let done = 0;
+    const step = (v) => { onStep(Math.min(1, ++done / total)); return v; }, r = this.renderer, scene = this.scene;
+    const [models] = await Promise.all([
+      Promise.all(MODELS.map((m) => loadModel(m).then(step))), loadSurfaces(r, this.q.textures, step),
+      loadAtlas(r).then(step), this.day.sky(scene).then(step), this.day.load('dock').then(step),
+    ]);
+    const mat = surfaceMaterial(), paint = surfaceMaterial({ decal: true });
+    MODELS.forEach((name, i) => {
+      for (const { geometry, decal } of models[i].meshes) {
+        const o = new THREE.Mesh(geometry, decal ? paint : mat); o.matrixAutoUpdate = false;
+        if (decal) o.layers.set(1); else if (name !== 'yard') this.solid.push(geometry);
+        scene.add(o);
       }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: COLORS[mat], map, roughness: 0.9 }));
-      m.castShadow = m.receiveShadow = true;
-      this.scene.add(m);
-    }
+      if (models[i].sea) scene.add(makeSea(models[i].sea));
+    });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, sunDir))'));
+    dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
+    this.fx = new Effects(scene, maps.noise3);
+    [this.soldier] = await Promise.all([loadModel('soldier').then(step), this.rifle.load().then(step)]);
+    this.worn = gearMaterial({ contact: true }); this.rifle.light(this.day, scene.environment);
+    this.day.castStatic(scene, new THREE.Box3(new THREE.Vector3(-42, -1, -30), new THREE.Vector3(42, 22, 30)), this.q.shadow);
+    step();
+    // build every shader now, not on the first frame that needs it
+    this.drawPlayer(0, { x: 0, y: 0, z: 12, yaw: 0, pitch: 0, eye: 1.62, ads: 0 }, 0); this.camera.layers.enable(1);
+    await r.compileAsync(scene, this.camera); await r.compileAsync(this.rifle.scene, this.rifle.camera);
+    this.hidePlayers();
+    step(); this.ready = true;
+    this.index();
   }
 
+  /** Search trees for the art, built in spare moments, so a bullet hole sits on the surface you see. */
+  index() {
+    const idle = globalThis.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 30)), todo = this.solid.slice();
+    const next = (t) => { do { const g = todo.shift(); if (!g) return; g.boundsTree = new MeshBVH(g, { indirect: true }); } while (t.timeRemaining() > 6); idle(next); };
+    idle(next);
+  }
+
+  quality(name) { const q = QUALITY[name] ?? QUALITY.high; this.q = { ...q, textures: this.q.textures, shadow: this.q.shadow }; this.frame.quality(q); this.resize(); }
+
   resize() {
-    const w = innerWidth, h = innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.rifle.camera.aspect = w / h;
-    this.rifle.camera.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight, r = this.renderer;
+    const ratio = Math.min(Math.min(devicePixelRatio, 2), Math.sqrt(MAX_PIXELS / Math.max(1, w * h))) * this.q.scale;
+    r.setPixelRatio(ratio); r.setSize(w, h, false);
+    this.frame.size(r.domElement.width, r.domElement.height);
+    this.camera.aspect = this.rifle.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix(); this.rifle.camera.updateProjectionMatrix();
   }
 
   /** Vertical field of view for a horizontal one given at 16:9, shrunk by a magnification. */
@@ -111,100 +102,73 @@ export class View {
     c.updateProjectionMatrix();
   }
 
-  // ---- the other player, drawn as exactly the shapes a bullet can hit
+  // ---- people
   avatar(i) {
     if (this.avatars[i]) return this.avatars[i];
-    const skin = new THREE.MeshStandardMaterial({ color: 0xb4482c, roughness: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: 0x2c3032, roughness: 0.7 });
-    const g = new THREE.Group(), tilt = new THREE.Group(), gun = new THREE.Group();
-    const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; tilt.add(m); return m; };
-    const a = {
-      g, tilt, gun, fall: 0,
-      mid: mesh(new THREE.CylinderGeometry(1, 1, 1, 18, 1, true), skin), low: mesh(new THREE.SphereGeometry(1, 18, 10), skin), top: mesh(new THREE.SphereGeometry(1, 18, 10), skin),
-      head: mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ color: 0xe0c9a8, roughness: 0.7 })),
-      visor: mesh(new THREE.BoxGeometry(0.2, 0.06, 0.1), dark),
-    };
-    const part = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark); m.position.set(x, y, z); m.castShadow = true; gun.add(m); };
-    part(0.06, 0.1, 0.75, 0, 0, -0.15); part(0.03, 0.03, 0.6, 0, 0.02, -0.8); part(0.05, 0.05, 0.28, 0, 0.09, -0.2);
-    tilt.add(gun); g.add(tilt);
-    this.scene.add(g);
-    return (this.avatars[i] = a);
+    const a = new Soldier(this.soldier, this.worn, { id: SHOWS });
+    this.scene.add(a.g); return (this.avatars[i] = a);
   }
 
   drawPlayer(i, s, dt) {
+    if (!this.soldier) return;
     if (!s) { if (this.avatars[i]) this.avatars[i].g.visible = false; return; }
-    const a = this.avatar(i), b = bodyOf({ ...s, y: 0 });
-    a.fall = s.dead ? Math.min(1, a.fall + dt * 3.2) : 0;
-    a.g.visible = a.fall < 1 || !s.gone;
-    a.g.position.set(s.x, s.y, s.z);
-    a.g.rotation.y = s.yaw;
-    a.tilt.rotation.x = a.fall * a.fall * Math.PI / 2;
-    a.tilt.position.y = a.fall * 0.3;
-    a.mid.scale.set(b.bodyR, b.y1 - b.y0, b.bodyR); a.mid.position.y = (b.y0 + b.y1) / 2;
-    a.low.scale.setScalar(b.bodyR); a.low.position.y = b.y0;
-    a.top.scale.setScalar(b.bodyR); a.top.position.y = b.y1;
-    a.head.scale.setScalar(b.headR); a.head.position.y = b.headY;
-    a.visor.position.set(0, b.headY + 0.02, -0.12);
-    a.gun.position.set(0.2 - 0.14 * s.ads, s.eye - 0.32 + 0.2 * s.ads, -0.3);
-    a.gun.rotation.x = s.pitch;
+    const a = this.avatar(i);
+    a.update(s, dt); a.g.visible = a.fall < 1 || !s.gone;
   }
 
-  hidePlayers(from = 0) { for (let i = from; i < this.avatars.length; i++) if (this.avatars[i]) this.avatars[i].g.visible = false; }
-
-  // ---- bullet trail: hangs in the air long enough to point back at the shooter
-  trail(from, to) {
-    const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-    if (len < 0.3) return;
-    // a fixed width on screen, so it reads the same from 5 m and 60 m
-    const g = new LineGeometry(); g.setPositions([...from, ...to]);
-    const m = new Line2(g, new LineMaterial({ color: 0xffffff, linewidth: 3, transparent: true, depthWrite: false }));
-    m.userData = { t: 0 };
-    this.scene.add(m); this.trails.push(m);
+  /** You, for your shadow only. */
+  drawSelf(s, dt) {
+    if (!this.soldier) return;
+    const a = (this.self ??= new Soldier(this.soldier, this.worn, { id: SHOWS, only: true }));
+    if (!a.g.parent) this.scene.add(a.g);
+    a.g.visible = !!s; if (s) a.update(s, dt);
   }
 
-  impact(at, n) {
-    const p = new THREE.Vector3(...at), nv = new THREE.Vector3(...n);
-    const mark = new THREE.Mesh(this.markGeo, this.markMat);
-    mark.position.copy(p).addScaledVector(nv, 0.004);
-    mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
-    this.scene.add(mark); this.marks.push(mark);
-    if (this.marks.length > 60) this.scene.remove(this.marks.shift());
-    for (let i = 0; i < 5; i++) this.puff(p, nv.clone().multiplyScalar(0.6 + Math.random() * 1.4).add(new THREE.Vector3().randomDirection().multiplyScalar(0.5)), 0xc9c5bd, 0.05, 0.5);
+  hidePlayers(from = 0) { if (this.self) this.self.g.visible = false; for (let i = from; i < this.avatars.length; i++) if (this.avatars[i]) this.avatars[i].g.visible = false; }
+
+  // ---- what a shot leaves
+  trail(from, to) { if (Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) > 0.3) this.fx?.trail(from, to); }
+
+  /** How bright the air is at p: one ray toward the sun. */
+  brightness(p) { return this.world?.clear(p.x, p.y, p.z, p.x + SUN.x * 60, p.y + SUN.y * 60, p.z + SUN.z * 60) === false ? 0.35 : 1; }
+
+  /** Your own shot: the rifle jumps, and unless you are looking through the scope you see the flash. */
+  fired(ads) {
+    this.rifle.fired();
+    if (!this.fx || ads > 0.6) return;
+    const p = this.rifle.muzzle(this.camera);
+    this.fx.flash(p, p.clone().sub(this.camera.position).normalize(), this.brightness(p), 0.7);
   }
 
-  blood(at) {
-    for (let i = 0; i < 7; i++) this.puff(new THREE.Vector3(...at), new THREE.Vector3().randomDirection().multiplyScalar(1.3).addScaledVector(UP, 0.6), 0x8f2a1c, 0.035, 0.4);
+  /** Someone else's shot, seen from outside. */
+  flash(from, to) { const p = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(p).normalize(); p.addScaledVector(d, 1.0); this.fx?.flash(p, d, this.brightness(p), 1); }
+
+  impact(at, n, mat) {
+    if (!this.fx) return;
+    const p = new THREE.Vector3(...at), nv = new THREE.Vector3(...n), from = p.clone().addScaledVector(nv, 0.3), ray = new THREE.Ray(from, nv.clone().negate());
+    // the collision is flat where the art has ribs and ledges: put the hole on what is drawn
+    let best = 0.6;
+    for (const g of this.solid) {
+      if (!g.boundsTree || g.boundingBox.distanceToPoint(p) > 0.3) continue;
+      const h = g.boundsTree.raycastFirst(ray, THREE.FrontSide, 0, best);
+      if (h) { best = h.distance; p.copy(h.point); if (h.face.normal.dot(new THREE.Vector3(...n)) > 0.5) nv.copy(h.face.normal); }
+    }
+    this.fx.impact(p, nv, KIND[mat] ?? 'stone', this.brightness(from));
   }
 
-  puff(p, v, color, size, life) {
-    const m = new THREE.Mesh(this.puffGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
-    m.position.copy(p); m.userData = { v, t: 0, size, life };
-    this.scene.add(m); this.puffs.push(m);
-  }
+  blood(at) { const p = new THREE.Vector3(...at); this.fx?.blood(p, this.brightness(p)); }
 
-  clear() {
-    for (const m of [...this.trails, ...this.puffs, ...this.marks]) this.scene.remove(m);
-    this.trails.length = this.puffs.length = this.marks.length = 0;
-  }
+  clear() { this.fx?.clear(); }
 
   render(dt, showRifle) {
-    this.trails = this.trails.filter((m) => {
-      const u = m.userData; u.t += dt;
-      const k = u.t / 2.4;
-      if (k >= 1) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); return false; }
-      m.material.opacity = 0.85 * (1 - k) ** 1.6;
-      return true;
-    });
-    this.puffs = this.puffs.filter((m) => {
-      const u = m.userData; u.t += dt;
-      const k = u.t / u.life;
-      if (k >= 1) { this.scene.remove(m); m.material.dispose(); return false; }
-      m.position.addScaledVector(u.v, dt); u.v.multiplyScalar(1 - dt * 3); u.v.y -= dt * 2;
-      m.scale.setScalar(u.size * (1 + k * 2.5)); m.material.opacity = 0.7 * (1 - k);
-      return true;
-    });
-    this.renderer.clear();
-    this.renderer.render(this.scene, this.camera);
-    if (showRifle) { this.renderer.clearDepth(); this.renderer.render(this.rifle.scene, this.rifle.camera); }
+    if (!this.ready) return;
+    const r = this.renderer, c = this.camera;
+    r.info.reset(); U.time.value += dt;
+    c.updateMatrixWorld();
+    this.fx.update(dt, 2 * Math.tan(c.fov * Math.PI / 360) / r.domElement.height);
+    this.day.castPlayers(this.scene, this.self?.g.visible || this.avatars.some((a) => a?.g.visible));
+    if (showRifle) this.rifle.follow(c);
+    this.frame.render(this.scene, c, showRifle ? this.rifle : null);
   }
 }
 

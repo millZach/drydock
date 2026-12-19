@@ -5,6 +5,7 @@
 // Everything placed with pair() is repeated turned 180 degrees, so both ends are identical.
 
 const solids = [];
+const quad = (a, b, c, d) => [a, b, c, a, c, d];
 
 /** Axis-aligned box (optionally turned by ry). x, z = centre, y = underside. */
 function box(x, y, z, w, h, d, mat, ry = 0) {
@@ -19,6 +20,7 @@ function pair(fn) {
   fn();
   for (const s of solids.slice(from)) {
     if (s.kind === 'box') solids.push({ ...s, x: -s.x, z: -s.z });
+    else if (s.kind === 'mesh') solids.push({ ...s, tris: s.tris.map(([x, y, z]) => [-x, y, -z]) });
     else solids.push({ ...s, x0: -s.x0, x1: -s.x1, z0: -s.z1, z1: -s.z0 });
   }
 }
@@ -37,14 +39,48 @@ pair(() => {
   box(36.5, 6.4, 0, 1, 26, 46, 'bound');
 });
 
-// ---- the ship: two hull sections on keel blocks, with a gap amidships joining the lanes
+// ---- the ship: two hull sections on keel blocks, with a gap amidships joining the lanes.
+// An icebreaker, so both ends are spoon shaped and the two halves can be identical.
+export const DECK = 8.5;
+export const HULL_X = [3.5, 15, 16.5, 18, 19.5, 20.5, 21.5, 22.5, 23.5, 24.3, 25, 25.6];
+const cross = (a, b, c) => {
+  const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
+  return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+};
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+/** Half of the hull's outline at x, keel to deck, as [z, y]. Blender models the plating from this too. */
+export function hullSection(x) {
+  const t = clamp01((x - 15) / 10.6), b = clamp01((x - 15) / 9.2);
+  const deck = 0.35 + 4.65 * (1 - t ** 3) ** 0.8, keel = 4.2 * (1 - b * b) ** 0.9;
+  const ky = 2.6 + 3.4 * clamp01((x - 21) / 4.6) ** 1.7, turn = 0.15 + 0.85 * t ** 0.8, e = 2 - 0.7 * t;
+  const out = [0, 0.12, 0.3, 0.55, 1].map((h) => [keel + (deck - keel) * (1 - (1 - h) ** e), ky + (DECK - ky) * h * turn]);
+  return [...out, [deck, DECK]];
+}
+function hull() {
+  const rings = HULL_X.map((x) => {
+    const half = hullSection(x);
+    return [...half.slice().reverse().map(([z, y]) => [x, y, -z]), ...half.map(([z, y]) => [x, y, z])];
+  });
+  const n = rings[0].length, first = rings[0], last = rings.at(-1), tris = [];
+  const add = (a, b, c) => { if (Math.hypot(...cross(a, b, c)) > 1e-6) tris.push(a, b, c); };   // the stem closes to a line
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const a = rings[i], b = rings[i + 1];
+    for (let j = 0; j < n; j++) { const k = (j + 1) % n; add(a[j], b[j], b[k]); add(a[j], b[k], a[k]); }
+  }
+  for (let j = 1; j + 1 < n; j++) { add(first[0], first[j], first[j + 1]); add(last[0], last[j + 1], last[j]); }
+  solids.push({ kind: 'mesh', tris, mat: 'steel' });
+}
 pair(() => {
-  box(12.75, 2.6, 0, 18.5, 5.9, 10, 'steel');
-  box(23.5, 3.4, 0, 3, 5.1, 6, 'steel');
+  hull();
+  box(23.1, 1, 0, 1.7, 3.2, 0.3, 'steel');           // rudder at one end, ice knife at the other
+  box(21.75, 1, 0, 0.3, 1.9, 1.9, 'steel');          // propeller, and the shored plate that mirrors it
   for (const x of [5.5, 10.5, 15.5, 20.5]) box(x, 0, 0, 1.4, 2.6, 1.4, 'timber');
   for (const x of [8, 13, 18]) { box(x, 0, 3.6, 0.8, 2.6, 0.8, 'timber'); box(x, 0, -3.6, 0.8, 2.6, 0.8, 'timber'); }
   box(13, 8.5, 0, 2.4, 1.1, 2.4, 'crate');           // the only cover on deck
 });
+
+// ---- the lifting girder runs far above everyone's head
+box(0, 15, 0, 2.4, 1.6, 43.8, 'crane');
 
 // ---- gantry crane: the power spot. Sees both lanes and both quays, and is seen from all of them.
 box(0, BRIDGE - 0.4, 0, 3, 0.4, 34, 'crane');
@@ -75,7 +111,7 @@ pair(() => {
   box(28, 0, 10, CW, CH, CD, 'container', Math.PI / 2);
   box(28, CH, 10, CW, CH, CD, 'container', Math.PI / 2);
   box(-28, 0, 9, CW, CH, CD, 'container', Math.PI / 2);
-  box(29.5, 0, 0, 0.5, 3, 7, 'steel');
+  box(29.5, 0, 0, 0.5, 3.4, 7, 'steel');
   box(2, 0, 14.2, 2.4, 1.15, 1.6, 'crate');
   box(19, 0, 11.6, 1.6, 1.15, 2.4, 'crate');
   box(-21.5, 0, 12.2, 2.4, 1.15, 1.6, 'crate');
@@ -111,10 +147,9 @@ export const TARGET_PATHS = [
   [[5, 8.5, 3.4], [21, 8.5, 3.4]],
 ];
 
-const quad = (a, b, c, d) => [a, b, c, a, c, d];
-
 /** Triangles of one solid as [x,y,z] corners, wound counter-clockwise seen from outside. */
 export function solidTriangles(s) {
+  if (s.kind === 'mesh') return s.tris;
   if (s.kind === 'box') {
     const hw = s.w / 2, hd = s.d / 2, c = Math.cos(s.ry), n = Math.sin(s.ry);
     const p = (x, y, z) => [s.x + x * c + z * n, s.y + y, s.z - x * n + z * c];

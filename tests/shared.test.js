@@ -26,6 +26,16 @@ test('every solid is closed and wound outward', () => {
       const [a, b, c] = [t[i], t[i + 1], t[i + 2]];
       vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
     }
+    if (s.kind === 'mesh') {
+      const edges = new Map(), id = (p) => p.map((v) => v.toFixed(5)).join();
+      for (let i = 0; i < t.length; i += 3) for (let j = 0; j < 3; j++) {
+        const a = id(t[i + j]), b = id(t[i + (j + 1) % 3]);
+        if (a !== b) { edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) ?? 0) + 1); edges.set(`${b}|${a}`, (edges.get(`${b}|${a}`) ?? 0) - 1); }
+      }
+      assert.ok([...edges.values()].every((n) => n === 0), 'the hull has a hole in it');
+      assert.ok(vol > 500, `hull volume ${vol}`);
+      continue;
+    }
     const want = s.kind === 'box' ? s.w * s.h * s.d : Math.abs((s.x1 - s.x0) * (s.z1 - s.z0) * (s.y1 - s.y0)) / 2;
     assert.ok(Math.abs(vol - want) < 1e-6 * Math.max(1, want), `${JSON.stringify(s)} volume ${vol} want ${want}`);
   }

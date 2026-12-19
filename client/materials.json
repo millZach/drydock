@@ -1,0 +1,69 @@
+{
+  "_about": "Every surface in the dock. Blender reads this to light the scene, the game reads it to shade it. base/under are folders in art/src. tint is linear sRGB hex laid over the scan; keep is how much of the scan's own colour survives. rust is how much of the under layer shows on flat faces, wear on edges, streak down vertical faces. size is metres per texture repeat.",
+  "light": { "sun": [-0.42, 0.743, 0.52], "power": 5.2, "color": [1.0, 0.925, 0.82], "sky": 1.25, "skyMax": 6.0 },
+  "sets": {
+    "concrete_floor_worn_001": 3.0, "dirty_concrete": 3.0, "concrete_wall_007": 2.2, "concrete_floor_02": 2.0,
+    "green_metal_rust": 1.0, "blue_metal_plate": 2.5, "rusty_metal_04": 2.0, "rusty_metal_02": 1.0, "rust_coarse_01": 2.2, "rusty_metal_05": 1.2,
+    "metal_plate": 0.5, "metal_grate_rusty": 0.5, "rough_wood": 0.5, "old_planks_02": 2.0, "asphalt_04": 4.0
+  },
+  "materials": {
+    "conc_floor": { "base": "concrete_floor_worn_001", "under": "dirty_concrete", "tint": "#86827a", "keep": 0.4, "rust": 0.58, "wear": 0.2, "wet": 1.0, "metal": 0 },
+    "conc_wall": { "base": "concrete_wall_007", "under": "dirty_concrete", "tint": "#a09c92", "keep": 0.6, "rust": 0.4, "wear": 0.3, "streak": 0.6, "tide": 1.0, "metal": 0 },
+    "conc_cope": { "base": "concrete_floor_02", "under": "dirty_concrete", "tint": "#98948a", "keep": 0.5, "rust": 0.4, "wear": 0.35, "metal": 0 },
+    "asphalt": { "base": "asphalt_04", "under": "concrete_floor_worn_001", "tint": "#605f5b", "keep": 0.45, "rust": 0.22, "wear": 0.1, "wet": 0.35, "metal": 0 },
+
+    "hull_red": { "base": "green_metal_rust", "under": "rusty_metal_05", "tint": "#7a2a1f", "keep": 0.12, "rust": 0.3, "wear": 0.5, "streak": 0.55, "rough": 0.62, "metal": 0 },
+    "hull_navy": { "base": "green_metal_rust", "under": "rusty_metal_05", "tint": "#26333f", "keep": 0.1, "rust": 0.19, "wear": 0.5, "streak": 0.55, "rough": 0.45, "metal": 0 },
+    "primer": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#7d4436", "keep": 0.1, "rust": 0.34, "wear": 0.45, "streak": 0.35, "rough": 0.75, "metal": 0 },
+    "primer_grey": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#7e8382", "keep": 0.1, "rust": 0.28, "wear": 0.45, "streak": 0.4, "rough": 0.72, "metal": 0 },
+    "deck": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#4e5f58", "keep": 0.12, "rust": 0.36, "wear": 0.5, "rough": 0.7, "metal": 0 },
+
+    "paint_yellow": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#b98416", "keep": 0.1, "rust": 0.27, "wear": 0.6, "streak": 0.55, "rough": 0.55, "metal": 0 },
+    "paint_orange": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#a8481d", "keep": 0.1, "rust": 0.26, "wear": 0.55, "streak": 0.5, "rough": 0.55, "metal": 0 },
+    "paint_red": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#7b2b23", "keep": 0.1, "rust": 0.3, "wear": 0.6, "streak": 0.6, "rough": 0.6, "metal": 0 },
+    "paint_teal": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#2f6363", "keep": 0.1, "rust": 0.3, "wear": 0.6, "streak": 0.6, "rough": 0.6, "metal": 0 },
+    "paint_blue": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#2e4c6b", "keep": 0.1, "rust": 0.28, "wear": 0.6, "streak": 0.6, "rough": 0.58, "metal": 0 },
+    "paint_grey": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#6f7676", "keep": 0.1, "rust": 0.25, "wear": 0.55, "streak": 0.55, "rough": 0.6, "metal": 0 },
+    "paint_white": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#b9b8b0", "keep": 0.1, "rust": 0.24, "wear": 0.55, "streak": 0.7, "rough": 0.58, "metal": 0 },
+    "paint_green": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#3d5743", "keep": 0.12, "rust": 0.28, "wear": 0.55, "streak": 0.5, "rough": 0.6, "metal": 0 },
+
+    "steel": { "base": "rusty_metal_04", "under": "rust_coarse_01", "tint": "#6d6f70", "keep": 0.35, "rust": 0.3, "wear": 0.15, "streak": 0.3, "rough": 0.5, "metal": 0.75 },
+    "steel_dark": { "base": "green_metal_rust", "under": "rust_coarse_01", "tint": "#33373a", "keep": 0.1, "rust": 0.22, "wear": 0.3, "rough": 0.55, "metal": 0.5 },
+    "rust": { "base": "rust_coarse_01", "under": "rusty_metal_05", "tint": "#ffffff", "keep": 1.0, "rust": 0.45, "wear": 0.2, "metal": 0.1 },
+    "tread": { "base": "metal_plate", "under": "rust_coarse_01", "tint": "#7a7a76", "keep": 0.5, "rust": 0.28, "wear": 0.1, "rough": 0.5, "metal": 0.7 },
+    "grate": { "base": "metal_grate_rusty", "under": "rust_coarse_01", "tint": "#ffffff", "keep": 1.0, "rust": 0.2, "wear": 0.1, "metal": 0.4 },
+    "bronze": { "base": "green_metal_rust", "under": "rusty_metal_02", "tint": "#8a6430", "keep": 0.06, "rust": 0.16, "wear": 0.1, "rough": 0.32, "metal": 1.0 },
+
+    "timber": { "base": "rough_wood", "under": "dirty_concrete", "tint": "#8d7a62", "keep": 0.75, "rust": 0.14, "wear": 0.1, "metal": 0 },
+    "planks": { "base": "old_planks_02", "under": "dirty_concrete", "tint": "#9a8a73", "keep": 0.85, "rust": 0.16, "wear": 0.1, "metal": 0 },
+    "rubber": { "base": "asphalt_04", "under": "dirty_concrete", "tint": "#1d1e1f", "keep": 0.1, "rust": 0.16, "wear": 0.15, "rough": 0.85, "metal": 0 },
+    "glass": { "base": "green_metal_rust", "under": "dirty_concrete", "tint": "#10161a", "keep": 0.0, "rust": 0.12, "wear": 0.0, "rough": 0.08, "metal": 0 },
+    "lamp": { "base": "green_metal_rust", "under": "dirty_concrete", "tint": "#e6e2d6", "keep": 0.0, "rust": 0.1, "wear": 0.0, "rough": 0.3, "metal": 0 }
+  },
+  "gear": {
+    "cerakote": {"color": "#4a4f43", "rough": 0.56, "metal": 0, "kind": "plain", "bump": 0.35, "scale": 900, "worn": "#8b8c88", "wornRough": 0.36, "wornMetal": 1, "wear": 0.55, "dirt": 0.5},
+    "anodized": {"color": "#1d1f21", "rough": 0.44, "metal": 0.2, "kind": "plain", "bump": 0.2, "scale": 900, "worn": "#83868a", "wornRough": 0.35, "wornMetal": 1, "wear": 0.42, "dirt": 0.45},
+    "scope_black": {"color": "#141517", "rough": 0.4, "metal": 0.15, "kind": "plain", "bump": 0.16, "scale": 1100, "worn": "#70747a", "wornRough": 0.34, "wornMetal": 1, "wear": 0.34, "dirt": 0.4},
+    "steel_gear": {"color": "#8f8c86", "rough": 0.33, "metal": 1, "kind": "brushed", "bump": 0.22, "scale": 700, "worn": "#b9b6ae", "wornRough": 0.25, "wornMetal": 1, "wear": 0.6, "dirt": 0.75},
+    "steel_dark_gear": {"color": "#3a3b3d", "rough": 0.42, "metal": 0.9, "kind": "plain", "bump": 0.2, "scale": 800, "worn": "#8c8d8e", "wornRough": 0.32, "wornMetal": 1, "wear": 0.5, "dirt": 0.6},
+    "chrome": {"color": "#b5b3ad", "rough": 0.17, "metal": 1, "kind": "brushed", "bump": 0.08, "scale": 900, "worn": "#c9c7c0", "wornRough": 0.16, "wornMetal": 1, "wear": 0.3, "dirt": 0.5},
+    "mag_steel": {"color": "#1b1c1e", "rough": 0.5, "metal": 0.5, "kind": "plain", "bump": 0.3, "scale": 700, "worn": "#77797b", "wornRough": 0.36, "wornMetal": 1, "wear": 0.62, "dirt": 0.5},
+    "polymer": {"color": "#1c1d1e", "rough": 0.66, "metal": 0, "kind": "plain", "bump": 0.55, "scale": 650, "worn": "#37383a", "wornRough": 0.5, "wornMetal": 0, "wear": 0.4, "dirt": 0.6},
+    "stipple": {"color": "#191a1b", "rough": 0.78, "metal": 0, "kind": "stipple", "bump": 1.5, "scale": 1150, "worn": "#313234", "wornRough": 0.6, "wornMetal": 0, "wear": 0.3, "dirt": 0.7},
+    "rubber_gear": {"color": "#121314", "rough": 0.8, "metal": 0, "kind": "plain", "bump": 0.5, "scale": 420, "worn": "#2a2a2b", "wornRough": 0.7, "wornMetal": 0, "wear": 0.35, "dirt": 0.8},
+    "lens": {"color": "#3a2c55", "rough": 0.03, "metal": 0, "kind": "lens", "bump": 0, "scale": 1, "worn": "#0a0712", "wornRough": 0.03, "wornMetal": 0, "wear": 0, "dirt": 0.05},
+    "bore": {"color": "#020202", "rough": 0.9, "metal": 0, "kind": "plain", "bump": 0, "scale": 1, "worn": "#020202", "wornRough": 0.9, "wornMetal": 0, "wear": 0, "dirt": 0},
+    "brass": {"color": "#b3833a", "rough": 0.24, "metal": 1, "kind": "brushed", "bump": 0.06, "scale": 900, "worn": "#cfa257", "wornRough": 0.2, "wornMetal": 1, "wear": 0.3, "dirt": 0.35},
+    "copper": {"color": "#a8593a", "rough": 0.28, "metal": 1, "kind": "plain", "bump": 0.06, "scale": 900, "worn": "#c47a55", "wornRough": 0.22, "wornMetal": 1, "wear": 0.2, "dirt": 0.3},
+    "glove": {"color": "#5d5646", "rough": 0.88, "metal": 0, "kind": "weave", "bump": 0.6, "scale": 1500, "worn": "#7d7563", "wornRough": 0.88, "wornMetal": 0, "wear": 0.22, "dirt": 0.5},
+    "leather": {"color": "#3a3128", "rough": 0.66, "metal": 0, "kind": "leather", "bump": 0.16, "scale": 2600, "worn": "#5a4c3c", "wornRough": 0.6, "wornMetal": 0, "wear": 0.16, "dirt": 0.35},
+    "webbing": {"color": "#2c2e2c", "rough": 0.88, "metal": 0, "kind": "weave", "bump": 1.4, "scale": 1100, "worn": "#474945", "wornRough": 0.85, "wornMetal": 0, "wear": 0.4, "dirt": 0.45},
+    "cloth": {"color": "#55594b", "rough": 0.9, "metal": 0, "kind": "weave", "bump": 0.55, "scale": 1700, "worn": "#74776a", "wornRough": 0.9, "wornMetal": 0, "wear": 0.3, "dirt": 0.5, "camo": 0.85},
+    "cloth_dark": {"color": "#2d3238", "rough": 0.9, "metal": 0, "kind": "weave", "bump": 0.55, "scale": 1700, "worn": "#4a5057", "wornRough": 0.9, "wornMetal": 0, "wear": 0.3, "dirt": 0.5},
+    "cordura": {"color": "#3c4036", "rough": 0.84, "metal": 0, "kind": "weave", "bump": 0.9, "scale": 1200, "worn": "#5c6053", "wornRough": 0.85, "wornMetal": 0, "wear": 0.5, "dirt": 0.5},
+    "helmet": {"color": "#4b5044", "rough": 0.72, "metal": 0, "kind": "stipple", "bump": 0.45, "scale": 1100, "worn": "#8d8f84", "wornRough": 0.6, "wornMetal": 0, "wear": 0.6, "dirt": 0.6},
+    "visor": {"color": "#4a3620", "rough": 0.05, "metal": 0, "kind": "lens", "bump": 0, "scale": 1, "worn": "#120c06", "wornRough": 0.06, "wornMetal": 0, "wear": 0, "dirt": 0.12},
+    "skin": {"color": "#a97455", "rough": 0.55, "metal": 0, "kind": "leather", "bump": 0.35, "scale": 500, "worn": "#a97455", "wornRough": 0.55, "wornMetal": 0, "wear": 0, "dirt": 0.3},
+    "signal": {"color": "#b4481d", "rough": 0.6, "metal": 0, "kind": "weave", "bump": 0.8, "scale": 600, "worn": "#c8704a", "wornRough": 0.7, "wornMetal": 0, "wear": 0.3, "dirt": 0.5}
+  }
+}
