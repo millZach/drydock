@@ -165,7 +165,7 @@ class Lime:
             side, off, d = (co[:, 0] - x, co[:, 2] - z, y - co[:, 1]) if ax == 'x' else (co[:, 2] - z, co[:, 0] - x, y - co[:, 1])
             on = (np.abs(off) < 0.2) & (d > -0.03) & (d < long * 1.6) & (np.abs(side) < wide * 3)
             if on.any():
-                w = wide * (1 + 0.5 * d[on] / long); grime[on] += wall[on] * much * np.exp(-((side[on] + 0.03 * np.sin(d[on] * 5)) / w) ** 2) * np.exp(-(d[on] / long) ** 2)
+                grime[on] += wall[on] * much * np.exp(-((side[on] + 0.03 * np.sin(d[on] * 5)) / (wide * (1 + 0.5 * d[on] / long))) ** 2) * np.exp(-(d[on] / long) ** 2)
         grime = np.clip(grime + noise(co, 1.3, self.seed + 1) * 0.12, 0, 1)
         co = co + n * (w - sink)[:, None]
         me.vertices.foreach_set('co', co.ravel())
@@ -183,9 +183,9 @@ class Lime:
         face = self.which(mid - fn * self.voxel * 0.6)                      # what lies under its middle; at a sharp edge, under most of its corners
         face = np.where(face > 0, face, [np.bincount(ids[loops[a:a + t]]).argmax() for a, t in zip(first, totals)])
         mats = np.array([k[0] for k in self.kinds], object)[face]
+        mats[mats == ''] = self.kinds[1][0]
         if pick:
             mats = pick(mid, fn, mats)
-        mats[mats == ''] = self.kinds[1][0]
         tag = np.array([k[3] for k in self.kinds])[face]; names = sorted(set(mats))
         for m in names:
             me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))

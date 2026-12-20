@@ -94,9 +94,7 @@ def door(k, w, h, mat='paint_blue', deep=DEEP, light=False, step=True):
     for y in (0.16, top * 0.5, top - 0.34):                                # battens, with their nails
         k.box((-w / 2 + f + 0.02, y, z - 0.014), (w / 2 - f - 0.02, y + 0.11, z + 0.014), mat, 0.006)
         for i in range(6):
-            x = -w / 2 + f + (w - 2 * f) * (i + 0.5) / 6
-            for q in (0.03, 0.08):
-                k.lathe((x, y + q, z + 0.013), (0, 0, 1), [(0.009, 0), (0.007, 0.004), (0, 0.006)], 'iron', 7, caps=False)
+            x = -w / 2 + f + (w - 2 * f) * (i + 0.5) / 6; k.lathe((x, y + 0.055 + 0.02 * (-1) ** i, z + 0.013), (0, 0, 1), [(0.01, 0), (0, 0.006)], 'iron', 6, caps=False)
     hx = w / 2 - f - 0.07
     k.box((hx - 0.03, top * 0.44, z + 0.008), (hx + 0.03, top * 0.44 + 0.2, z + 0.02), 'iron', 0.003)
     ring = [(hx + math.sin(t * math.pi / 6) * 0.045, top * 0.44 + 0.1 - 0.045 + math.cos(t * math.pi / 6) * 0.045, z + 0.034) for t in range(13)]
@@ -261,12 +259,12 @@ def lantern(k, reach=0.24):
     k.box((-0.035, -0.16, 0), (0.035, 0.2, 0.012), 'iron', 0.004)
     for y in (-0.12, 0.16):
         k.lathe((0, y, 0.012), (0, 0, 1), [(0.011, 0), (0.008, 0.005), (0, 0.007)], 'iron', 8, caps=False)
-    k.tube([(0, 0.12, 0.01), (0, 0.16, reach * 0.4), (0, 0.15, reach * 0.8), (0, 0.11, reach)], 0.009, 'iron', 8, bend=0.1)
-    curl = [(0, -0.1 + 0.14 * t / 10, 0.012 + reach * 0.55 * math.sin(t / 10 * math.pi / 2)) for t in range(11)]
-    curl += [(0, 0.04 + 0.05 * math.sin(q) * (1 - q / 9), reach * 0.55 + 0.012 - 0.05 * (1 - math.cos(q) * (1 - q / 9))) for q in [j * 0.6 for j in range(1, 9)]]
-    k.tube(curl, 0.0065, 'iron', 7)
+    k.tube([(0, 0.12, 0.01), (0, 0.155, reach * 0.3), (0, 0.155, reach * 0.7), (0, 0.11, reach)], 0.009, 'iron', 6)
+    curl = [(0, -0.1 + 0.14 * t / 10, 0.012 + reach * 0.55 * math.sin(t / 10 * math.pi / 2)) for t in range(0, 11, 2)]
+    curl += [(0, 0.04 + 0.05 * math.sin(q) * (1 - q / 9), reach * 0.55 + 0.012 - 0.05 * (1 - math.cos(q) * (1 - q / 9))) for q in [j * 0.8 for j in range(1, 7)]]
+    k.tube(curl, 0.0065, 'iron', 5)
     with k.at(0, 0.1, reach):
-        k.tube([(math.sin(t * math.pi / 5) * 0.016, -0.014 + math.cos(t * math.pi / 5) * 0.016, 0) for t in range(11)], 0.004, 'iron', 6, caps=False)
+        k.tube([(math.sin(t * math.pi / 3) * 0.016, -0.014 + math.cos(t * math.pi / 3) * 0.016, 0) for t in range(7)], 0.004, 'iron', 4, caps=False)
         six = [(math.cos(t * math.pi / 3), math.sin(t * math.pi / 3)) for t in range(6)]
         k.lathe((0, -0.035, 0), (0, -1, 0), [(0.0, 0), (0.016, 0.004), (0.02, 0.016), (0.04, 0.024), (0.105, 0.085), (0.112, 0.092), (0.112, 0.1), (0.088, 0.1)], 'iron', 6, caps=False)
         for c, s in six:                                                   # corner bars lean in toward the foot
@@ -274,7 +272,7 @@ def lantern(k, reach=0.24):
         for (a, b), (c, d) in zip(six, six[1:] + six[:1]):
             k.tube([(a * 0.077, -0.235, b * 0.077), (c * 0.077, -0.235, d * 0.077)], 0.003, 'iron', 4)
         k.lathe((0, -0.345, 0), (0, -1, 0), [(0.05, 0), (0.072, 0.0), (0.072, 0.012), (0.05, 0.022), (0.02, 0.03), (0.016, 0.044), (0, 0.054)], 'iron', 6, caps=False)
-        k.lathe((0, -0.14, 0), (0, -1, 0), [(0.03, 0), (0.055, 0.004), (0.06, 0.03), (0.05, 0.16), (0.038, 0.196), (0.03, 0.2)], 'lamp', 14)
+        k.lathe((0, -0.14, 0), (0, -1, 0), [(0.03, 0), (0.055, 0.004), (0.06, 0.03), (0.05, 0.16), (0.038, 0.196), (0.03, 0.2)], 'lamp', 10)
 
 
 def spout(k, out=0.3):
@@ -293,10 +291,10 @@ def wire(k, path, clips=0.6, r=0.006, mat='iron'):
     for a, b in zip(p, p[1:]):
         n = max(1, round((b - a).length / clips)); flat = abs((b - a).normalized().y) < 0.6
         for i in range(n):
-            for j in range(4):
-                t = (i + j / 4) / n; q = a.lerp(b, t); q.y -= (0.012 * math.sin(j / 4 * math.pi) if flat else 0); pts.append(q)
-            k.box(a.lerp(b, i / n) - V((0.008, 0.012, 0.012)), a.lerp(b, i / n) + V((0.008, 0.012, 0.008)), mat, 0.002)
-    k.tube(pts + [p[-1]], r, mat, 6)
+            for j in range(2):
+                t = (i + j / 2) / n; q = a.lerp(b, t); q.y -= (0.014 * j if flat else 0); pts.append(q)
+            k.box(a.lerp(b, i / n) - V((0.008, 0.012, 0.012)), a.lerp(b, i / n) + V((0.008, 0.012, 0.008)), mat, 0)
+    k.tube(pts + [p[-1]], r, mat, 4)
 
 
 def beams(k, x0, x1, out=0.16, every=0.55, r=0.055):

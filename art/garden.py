@@ -15,8 +15,9 @@ def unit(v):
 class Green:
     """Collects leaves and makes one mesh of them."""
 
-    def __init__(self, name, seed=0):
-        self.name, self.r, self.rows = name, np.random.default_rng(seed), []
+    def __init__(self, name, seed=0, flip=False):
+        """flip: it is drawn for x > 0 and stands in the west."""
+        self.name, self.r, self.rows, self.flip = name, np.random.default_rng(seed), [], flip
 
     def leaves(self, p, along, face, size, wide, mat, body=None, fold=0.42, grime=0.2):
         """One leaf per row: its stem at p, its tip toward `along`, its upper side toward `face`. body: which way the bush as a whole faces there."""
@@ -36,6 +37,8 @@ class Green:
     def build(self):
         v = np.concatenate([r[0] for r in self.rows]); no = np.concatenate([r[1] for r in self.rows]); swap = np.concatenate([r[2] for r in self.rows]); n = len(v)
         names = sorted({r[3] for r in self.rows}); mat = np.concatenate([np.full(len(r[0]), names.index(r[3])) for r in self.rows]); grime = np.concatenate([r[4] for r in self.rows])
+        if self.flip:
+            v[..., 0] *= -1; no[..., 0] *= -1; swap = ~swap
         idx = np.where(swap[:, None], [[0, 2, 1, 0, 3, 2]], [[0, 1, 2, 0, 2, 3]]); faces = (idx + np.arange(n)[:, None] * 4).reshape(-1, 3)
         me = bpy.data.meshes.new(self.name); me.from_pydata(v.reshape(-1, 3).tolist(), [], faces.tolist())
         for m in names:
@@ -98,6 +101,32 @@ def pot(k, r=0.2, h=0.36, kind='rim', mat='clay'):
         'rim': [(0, 0), (r * 0.64, 0), (r * 0.67, 0.012), (r * 0.9, h * 0.74), (r * 0.92, h * 0.76), (r * 1.0, h * 0.77), (r * 1.02, h * 0.8), (r * 1.02, h * 0.97), (r * 0.99, h), (r * 0.9, h), (r * 0.87, h * 0.96), (r * 0.84, h * 0.86), (0, h * 0.86)],
         'belly': [(0, 0), (r * 0.5, 0), (r * 0.54, 0.015), (r * 0.82, h * 0.22), (r * 1.0, h * 0.5), (r * 0.96, h * 0.7), (r * 0.72, h * 0.88), (r * 0.7, h * 0.92), (r * 0.82, h * 0.97), (r * 0.8, h), (r * 0.66, h), (r * 0.6, h * 0.93), (0, h * 0.9)],
     }[kind]
-    k.lathe((0, 0, 0), (0, 1, 0), prof[:-2] + [prof[-2]], mat, 26, caps=False)
-    k.grime = 0.9; k.lathe((0, prof[-1][1], 0), (0, 1, 0), [(prof[-2][0] * 1.01, 0), (0.0, 0.012)], 'earth', 18, caps=False)
+    k.lathe((0, 0, 0), (0, 1, 0), prof[:-2] + [prof[-2]], mat, 16, caps=False)
+    k.grime = 0.9; k.lathe((0, prof[-1][1], 0), (0, 1, 0), [(prof[-2][0] * 1.01, 0), (0.0, 0.012)], 'earth', 12, caps=False)
     return prof[-1][1]
+
+
+def tree(k, g, x, y, z, high=2.3, spread=1.15, leaves=7000, kind='olive'):
+    """A small old tree that stands at (x, y, z) and begins to branch at `high`, over people's heads. Its trunk is in the collision."""
+    r = k.rng; t = high * 0.62; k.grime = 0.6; vine(k, [(x, y - 0.1, z), (x + 0.03, y + t * 0.35, z - 0.02), (x - 0.03, y + t * 0.7, z + 0.02), (x, y + t, z)], 0.12, 0.085, 'wood'); blobs = []
+    for i in range(5):
+        a = i * 2 * math.pi / 5 + r.uniform(-0.3, 0.3); e = spread * r.uniform(0.5, 0.72); p = (x + math.cos(a) * e, y + high + r.uniform(0.15, 0.6), z + math.sin(a) * e)
+        vine(k, [(x, y + t - 0.05, z), (x + math.cos(a) * e * 0.4, y + t + (p[1] - y - t) * 0.55, z + math.sin(a) * e * 0.4), p], 0.055, 0.014, 'wood'); q = spread * r.uniform(0.42, 0.56); blobs.append((*p, q, q * 0.72, q))
+    blobs.append((x, y + high + 0.75, z, spread * 0.6, spread * 0.45, spread * 0.6))
+    if kind == 'olive':
+        bush(g, blobs, leaves, size=(0.055, 0.105), flower=0.62, mats=('leaf_dry', 'leaf_dry', 'leaf', 'leaf_dry'), droop=0.1, wide=0.3)
+    else:
+        bush(g, blobs, leaves, size=(0.065, 0.12), flower=0.45, mats=('leaf', 'leaf', 'leaf', 'leaf_dry'), droop=0.3, wide=0.5)
+        for i in range(46):
+            b = blobs[r.randrange(len(blobs))]; d = V3(r.gauss(0, 1), r.uniform(-1.4, 0.5), r.gauss(0, 1)); q = [b[j] + d[j] * b[3 + j] * 0.97 for j in range(3)]; k.grime = r.uniform(0, 0.3)
+            k.lathe(q, (r.gauss(0, 0.2), -1, r.gauss(0, 0.2)), [(0.008, 0), (0.03, 0.012), (0.04, 0.042), (0.03, 0.072), (0, 0.088)], 'citrus', 8, caps=False)
+
+
+def V3(*p):
+    n = math.sqrt(sum(a * a for a in p)) or 1; return [a / n for a in p]
+
+
+def bed(g, x0, x1, z0, z1, y, count, size=0.2, flower=0.35, mats=('bract_pale', 'bract_pale', 'leaf_dry', 'leaf')):
+    """Low herbs in tufts over a strip of earth."""
+    r = g.r; n = max(1, int((x1 - x0) * (z1 - z0) / (size * size * 1.6))); p = np.stack([r.uniform(x0 + size, x1 - size, n), np.full(n, y + size * 0.7), r.uniform(z0 + size, z1 - size, n)], 1); s = r.uniform(0.7, 1.25, n) * size
+    bush(g, [(*q, e, e * 0.95, e) for q, e in zip(p, s)], count, size=(0.045, 0.1), flower=flower, mats=mats, droop=-0.5, wide=0.4)

@@ -25,7 +25,7 @@ HOUSES = {
 }
 # the faces of the terraces themselves: the same six numbers, and which way they look
 BANKS = {
-    'mole': (3.4, 16, 6, 14, 0, 3, 'z+'), 'corner': (28, 31, 4, 12, 0, 3, 'z+'), 'prom': (3.4, 7, -4, 6, 3, 6, 'z+'), 'bend': (13, 16, -4, 6, 3, 6, 'z+'), 'edge': (25, 28, -6, 4, 3, 6, 'z+'),
+    'mole': (3.4, 16, 6, 14, 0, 3, 'z+'), 'corner': (28, 31, 4, 12, 0, 3, 'z+'), 'prom': (4, 7, -4, 6, 3, 6, 'z+'), 'bend': (13, 16, -4, 6, 3, 6, 'z+'), 'edge': (25, 28, -6, 4, 3, 6, 'z+'),
     'street': (16, 25, -12, -1, 6, 9, 'z+'), 'lane': (28, 31, -14, -6, 6, 9, 'z+'), 'yard': (13, 16, -25, -12, 9, 12, 'z+'), 'brink': (25, 28, -25, -14, 9, 12, 'z+'),
 }
 OCHRE = {'tall', 'garden', 'kiosk'}                                         # in the east these are washed in ochre all over
@@ -147,7 +147,7 @@ def furnish(side, name, wall, u0, u1):
     def free(u, w, y0, y1):
         return all(u + w / 2 < a or u - w / 2 > b or y1 < c or y0 > d for a, b, c, d in taken)
 
-    for u, y, w, h in holes(box, wall, u0, u1):
+    for u, y, w, h in () if bank else holes(box, wall, u0, u1):
         tall = h > 1.9 and abs(y - floor(*point(wall, u, 0.3), y + 0.2)) < 0.1; put('way', u, y, w, h, tall=tall); taken.append((u - w - 0.1, u + w + 0.1, y - 0.2, y + h + 0.2))
         if tall:
             put('lantern', u + (w / 2 + 0.22) * r.choice((-1, 1)), y + h + 0.3)
@@ -161,7 +161,7 @@ def furnish(side, name, wall, u0, u1):
         if bank:                                                           # cellars, gun loops, drains
             n = max(1, round((b - a) / 2.8))
             for i in range(n) if flat and b - a > 1.2 else ():
-                u = a + (b - a) * (i + 0.5) / n + r.uniform(-0.25, 0.25) * (n > 1); kind = r.choices(('arch', 'slit', 'niche', 'vent', ''), (4 if name == 'mole' else 2, 1, 1.4, 1, 0.6))[0]
+                u = a + (b - a) * (i + 0.5) / n + r.uniform(-0.25, 0.25) * (n > 1); kind = r.choices(('arch', 'slit', 'niche', 'vent', ''), (4 if name in ('mole', 'street') else 2, 1, 1.4, 1, 0 if name == 'street' else 0.6))[0]
                 if kind:
                     put(kind, u, hi + {'arch': 0, 'slit': 1.3, 'niche': 1.2, 'vent': 0.5}[kind], *{'arch': (1.3, 2.2), 'slit': (0.45, 0.58), 'niche': (0.4, 0.52), 'vent': (0.24, 0.2)}[kind], paint=r.choice(st['doors']))
                 if kind == 'arch' or r.random() < 0.25:
@@ -230,6 +230,31 @@ def at(i, u=0.0, y=0.0, out=0.0):
     """A point on the wall beside an item, in the town."""
     x, z = point(i['wall'], i['u'] + u, out)
     return x * i['side'], i['y'] + y, z
+
+
+def seen(x, z, y):
+    """Is the floor at height y open to the sky or a room here, or does something stand on it?"""
+    return abs(floor(x, z, y + 0.3) - y) < 0.05 and not solid(x, y + 0.1, z)
+
+
+def edges():
+    """Where a terrace ends over a drop: (from, to, height, the way it falls), points as x, z."""
+    out = []
+    for s, a, b in SPANS:
+        if s['mat'] != 'paving' or s['kind'] != 'box':
+            continue
+        for ax, sign in ((0, -1), (0, 1), (2, -1), (2, 1)):
+            o = 2 - ax; at = (a, b)[sign > 0][ax]; way = (sign, 0) if ax == 0 else (0, sign); n = round((b[o] - a[o]) / 0.1); run = None
+            P = lambda u, d: (at + sign * d, u) if ax == 0 else (u, at + sign * d)
+            for i in range(n + 1):
+                u = a[o] + (i + 0.5) * 0.1; open_ = i < n and floor(*P(u, 0.15), b[1] + 0.3) < b[1] - 0.6 and seen(*P(u, -0.15), b[1]) and not solid(P(u, 0.15)[0], b[1] + 0.2, P(u, 0.15)[1])
+                if open_ and run is None:
+                    run = u - 0.05
+                elif not open_ and run is not None:
+                    if u - 0.05 - run > 0.4:
+                        out.append((P(run, 0), P(u - 0.05, 0), b[1], way))
+                    run = None
+    return out
 
 
 def house_at(x, y, z):
