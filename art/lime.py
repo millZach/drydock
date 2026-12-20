@@ -164,7 +164,8 @@ class Lime:
         count = len(me.polygons); loops = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', loops)
         totals = np.empty(count, np.int32); me.polygons.foreach_get('loop_total', totals); first = np.concatenate([[0], np.cumsum(totals)[:-1]])
         fn = np.add.reduceat(nn[loops], first) / totals[:, None]; mid = np.add.reduceat(co[loops], first) / totals[:, None]
-        face = np.array([np.bincount(ids[loops[a:a + t]]).argmax() for a, t in zip(first, totals)])
+        face = self.which(mid - fn * self.voxel * 0.6)                      # what lies under its middle; at a sharp edge, under most of its corners
+        face = np.where(face > 0, face, [np.bincount(ids[loops[a:a + t]]).argmax() for a, t in zip(first, totals)])
         mats = np.array([k[0] for k in self.kinds], object)[face]
         if pick:
             mats = pick(mid, fn, mats)

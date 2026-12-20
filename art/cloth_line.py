@@ -40,9 +40,10 @@ def awning(k, w, out=1.5, fall=0.5, mat='canvas', valance=0.2):
     ribs = max(2, round(w / 0.9))
     for j in range(m + 1):
         v = j / m; grid.append([V((-w / 2 + w * i / n, -fall * v - 0.035 * abs(math.sin(i / n * ribs * math.pi)) * math.sin(v * math.pi) ** 0.7, out * v)) for i in range(n + 1)])
-    k.sheet(grid, mat)
     edge = [[V((-w / 2 + w * i / n, -fall - valance * v * (0.72 + 0.28 * abs(math.cos(i / n * ribs * 2 * math.pi))), out + 0.012 * math.sin(i * 1.3) * v)) for i in range(n + 1)] for v in (0, 0.5, 1)]
-    k.sheet(edge, mat)
+    for rows in (grid, edge):                                              # sewn from strips
+        for i in range(0, n, 4):
+            k.sheet([row[i:i + 5] for row in rows], 'linen' if i % 8 else mat)
     for i in range(ribs + 1):
         x = -w / 2 + w * i / ribs; k.tube([(x, -0.015, 0.0), (x, -fall - 0.012, out)], 0.008, 'iron', 6)
     for y, z in ((-0.012, 0.012), (-fall - 0.014, out)):

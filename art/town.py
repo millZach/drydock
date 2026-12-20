@@ -23,7 +23,7 @@ from lime import Lime, finish, noise
 MAP = 'hilltown'
 CORNER = ((5, 2.6, -7), (20, 14, 9))
 SOLIDS = json.loads(subprocess.run(['node', '--input-type=module', '-e', "import m from './shared/maps/hilltown.js'; console.log(JSON.stringify(m.solids))"], cwd=maps.ROOT, capture_output=True, text=True, check=True).stdout)
-LIME = {'plaster': ('lime', 0.12), 'parapet': ('lime', 0.2), 'church': ('lime', 0.1), 'stone': ('lime_rubble', 0.2), 'roof': ('lime', 0.42), 'timber': ('wood_dark', 0.3), 'paving': ('paving', 0.35), 'steps': ('lime_edge', 0.3), 'quay': ('stone', 0.6)}
+LIME = {'plaster': ('lime', 0.12), 'parapet': ('lime', 0.2), 'church': ('lime', 0.1), 'stone': ('lime_rubble', 0.2), 'roof': ('lime', 0.42), 'timber': ('wood', 0.3), 'paving': ('paving', 0.35), 'steps': ('lime_edge', 0.3), 'quay': ('stone', 0.6)}
 BED = 0.008                                                                # mortar lies this far below the top of the stones
 RISE, RUN = 3 / 18, 5 / 18
 
@@ -80,7 +80,7 @@ def mass(name, lo, hi, dressed=False, voxel=0.05, **how):
         dress(L)
     def pick(p, n, mats):                                                  # floors are stone on top only, and roofs are older than walls
         side = n[:, 1] < 0.6; mats[(mats == 'flag') & side] = 'lime_rubble'; mats[mats == 'paving'] = np.where(side, 'lime_rubble', 'lime_edge')[mats == 'paving']
-        mats[(mats == 'lime') & (n[:, 1] > 0.8)] = 'lime_old'
+        mats[(mats == 'lime') & (n[:, 1] > 0.8)] = 'lime_old'; mats[(mats == 'wood') & (np.abs(n[:, 1]) < 0.93)] = 'lime'
         return mats
     ob = L.build(within=(lo - 0.015, hi + 0.015), pick=pick, **how); print(name, len(ob.data.polygons), 'faces')
 
@@ -114,7 +114,7 @@ def build_hill_rest():
     for i in range(5):
         for j in range(3):
             if (xs[i], zs[j]) != (x0, z0):
-                mass(f'rest{i}{j}', (xs[i], -0.95, zs[j]), (xs[i + 1], 25, zs[j + 1]), voxel=0.1, adaptivity=0.5, finest=2.2)
+                mass(f'rest{i}{j}', (xs[i], -0.95, zs[j]), (xs[i + 1], 25, zs[j + 1]), voxel=0.1, adaptivity=0.15, finest=2.2)
     k = Kit('things', 7)
     for s in SOLIDS:
         a, b = spans(s) if s['kind'] != 'mesh' else (None, None)
@@ -186,7 +186,7 @@ def build_hill_things():
         if s['mat'] == 'timber' and inside(*spans(s)):
             (x0, y0, z0), (x1, y1, z1) = spans(s); n = round((z1 - z0) / 0.2)
             for i in range(n):
-                k.grime = k.rng.uniform(0.2, 0.9); k.box((x0 + 0.02, y1 - 0.04, z0 + (z1 - z0) * i / n + 0.002), (x1, y1, z0 + (z1 - z0) * (i + 1) / n - 0.002), 'wood_dark', 0.003)
+                k.grime = k.rng.uniform(0.1, 0.6); k.box((x0 + 0.02, y1 - 0.04, z0 + (z1 - z0) * i / n + 0.002), (x1, y1, z0 + (z1 - z0) * (i + 1) / n - 0.002), 'wood', 0.003)
     with k.at(0, 0, 5):
         for x in np.arange(17.6, 20, 0.7):                                 # and the beams over it
             k.grime = 0.5; k.box((x - 0.06, 8.6, -2.85), (x + 0.06, 8.76, 2.85), 'wood_dark', 0.012)
@@ -229,7 +229,7 @@ POTS = [(10.28, 6, 2.22, 0.17, 0.33, 'rim'), (9.95, 6, 2.18, 0.12, 0.24, 'rim'),
 
 def opened(k, w, h, tall):
     """The frame of an opening people shoot and walk through, its shutters folded back on the wall."""
-    f = 0.06; k.grime = 0.4; deep = 0.3
+    f = 0.035; k.grime = 0.4; deep = 0.3
     for s in (-1, 1):
         a, b = sorted((s * w / 2, s * (w / 2 - f))); k.box((a, 0, -deep + 0.05), (b, h, -deep + 0.14), 'paint_blue', 0.006)
         with k.at(s * (w / 2 + 0.012), 0.02, 0.035, ry=s * (math.pi - 0.04)):
@@ -354,7 +354,7 @@ def build_hill_far():
         s = g.uniform(0.5, 1.7) * (1 + max(0, abs(x) - 60) / 70); prof = [(0.1, 0), (0.9, 0.1), (1.0, 0.45), (0.62, 0.85), (0, 1)]; h = s * g.uniform(0.7, 1.1)
         if tall:
             s, h, prof = g.uniform(0.6, 0.95), g.uniform(5, 8.5), [(0.2, 0), (0.75, 0.07), (1.0, 0.25), (0.86, 0.5), (0.5, 0.8), (0, 1)]
-        k.grime = g.uniform(0.2, 0.9); k.lathe((x, y - 0.3, z), (g.gauss(0, 0.04), 1, g.gauss(0, 0.04)), [(a * s * g.uniform(0.85, 1.15), b * h) for a, b in prof], 'leaf' if tall or g.random() < 0.6 else 'leaf_dry', 8, caps=False)
+        k.grime = g.uniform(0.2, 0.9); k.lathe((x, y - 0.3, z), (g.gauss(0, 0.04), 1, g.gauss(0, 0.04)), [(a * s * g.uniform(0.85, 1.15), b * h) for a, b in prof], 'scrub' if tall or g.random() < 0.8 else 'leaf_dry', 8, caps=False)
     k.build()
     k = Kit('mooring', 8); quay.blocks(k, -37, 37, -1.6, 0.0, 25.03)
     for x, z, ry, hull, band in ((6.5, 27.3, 0.12, 'paint_white', 'paint_blue'), (14.5, 28.2, -0.5, 'paint_blue', 'paint_white'), (-9, 27.6, 0.2, 'paint_green', 'paint_white'), (-21, 29, 1.2, 'paint_white', 'paint_green'), (24, 27.4, -0.1, 'paint_white', 'paint_blue')):

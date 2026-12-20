@@ -1,7 +1,8 @@
 // Bakes sky light and bounced light into a 3D grid: public/models/<map>.light.bin.
 //   node tools/bake.mjs [map] [--rays 96] [--step 0.5] [--threads 10]
-// The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. baked.even, 0 to 1:
-// how far red, green and blue must agree about where the light comes from. A coloured sun through a window needs it, or walls turn orange and green.
+// The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. Two choices of taste, 0 to 1,
+// for white walls under a coloured sun: baked.even, how far red, green and blue must agree about where the light comes from, and
+// baked.grey, how much of its own colour a thing keeps from the light it passes on (else a roof of tiles turns the wall next to it pink).
 // Rays leave every grid point once; what they hit is kept, then light is passed round four times.
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const { min: MIN, span: SPAN, even: EVEN = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
+const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -36,7 +37,9 @@ function albedos() {
   const c = new THREE.Color();
   return Object.values(TABLE.materials).map((m) => {
     c.set(m.tint); const b = SETS[m.base].mean, u = SETS[m.under].mean, t = [c.r, c.g, c.b], gone = Math.min(0.35, m.rust * 0.5);
-    return t.map((v, i) => Math.min(0.8, ((v * (1 - m.keep) + b[i] * m.keep) * (1 - gone) + u[i] * gone) * (m.metal > 0.5 ? 0.7 : 1)));
+    const own = t.map((v, i) => Math.min(0.8, ((v * (1 - m.keep) + b[i] * m.keep) * (1 - gone) + u[i] * gone) * (m.metal > 0.5 ? 0.7 : 1)));
+    if (!GREY) return own;
+    const even = 0.3 * own[0] + 0.5 * own[1] + 0.2 * own[2]; return own.map((v) => v + (even - v) * GREY);
   });
 }
 
