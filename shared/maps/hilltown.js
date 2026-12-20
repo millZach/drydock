@@ -54,6 +54,12 @@ function boat(x, y, z, ry, l = 5.6, w = 2, h = 0.95) {
   for (const s of [-1, 1]) box(x + s * c * l * 0.25, y, z - s * n * l * 0.25, 0.3, 0.3, 1.3, 'timber', ry);
 }
 
+/** A thin sloping roof from its edge at (z0, y0) up to the wall at (z1, y1), the heights of its upper side. */
+function lean(x0, x1, z0, z1, y0, y1, t, mat) {
+  const [a, b, c, d] = [[x0, y0 - t, z0], [x1, y0 - t, z0], [x1, y1 - t, z1], [x0, y1 - t, z1]], [A, B, C, D] = [a, b, c, d].map(([x, y, z]) => [x, y + t, z]);
+  mesh([...quad(a, d, c, b), ...quad(A, B, C, D), ...quad(a, b, B, A), ...quad(b, c, C, B), ...quad(c, d, D, C), ...quad(d, a, A, D)], mat);
+}
+
 // ---- what the town stands on
 block(-32, 32, -26, 25, -1, 0, 'quay');
 ground(-7, 7, 5, 14, 3); ground(-4, 4, -4, 5, 6); ground(-4, 4, -13, -4, 9); ground(-3, 3, -25, -13, 12);
@@ -85,6 +91,7 @@ mirror(() => {
   house(3, 13, -4, 0, 6, 9);                           // along the market street
   house(3, 13, -12, -8, 9, 12);                        // under the church terrace
   house(19, 25, -8, -4, 9, 12);                        // in the garden
+  lean(19.4, 24.6, -2.54, -4, 11.2, 11.815, 0.14, 'tile');      // the tiled canopy along its front: it hides whoever stands under it
 });
 /** The edge of town: houses too tall for anybody to get onto. */
 const tall = (x0, x1, z0, z1, y0, y1) => block(x0, x1, z0, z1, y0, y1, 'plaster');
