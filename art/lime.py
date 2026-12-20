@@ -104,7 +104,7 @@ class Lime:
 
     def build(self, within=None, finest=0.34, adaptivity=0.12, pick=None, level=(), drips=()):
         """within: the box to cut the surface off at, exactly, so that neighbours fit together. pick(p, n, mats): change the material of faces.
-        level: (lo, hi, y), where to cut faces in two at a height, so that two colours can meet in a line. drips: front.drips()."""
+        level: (lo, hi, axis, at), where to cut faces in two, so that two colours can meet in a line. drips: front.drips()."""
         VOXEL = self.voxel; solid = (self.id > 0).reshape(self.n[0], 2, self.n[1], 2, self.n[2], 2).mean((1, 3, 5), dtype=np.float32)
         tight, wide, far = (blur(solid, s / VOXEL) for s in (*self.soft, 0.16))
         mid = [self.lo[i] + (np.arange(0, self.n[i], 8) + 0.5) * VOXEL for i in range(3)]             # softness changes slowly: work it out coarsely
@@ -131,9 +131,9 @@ class Lime:
             for i in range(3):
                 for s, at in ((-1, lo), (1, hi)):
                     bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=[at[j] if j == i else 0 for j in range(3)], plane_no=[s * (j == i) for j in range(3)], clear_outer=True)
-            for a, b, y in level:
-                fs = [q for q in bm.faces if all(a[i] < v < b[i] for i, v in enumerate(q.calc_center_median()) if i != 1)]
-                bmesh.ops.bisect_plane(bm, geom=[*{v for q in fs for v in q.verts}, *{e for q in fs for e in q.edges}, *fs], plane_co=(0, y, 0), plane_no=(0, 1, 0))
+            for a, b, ax, at in level:
+                fs = [q for q in bm.faces if all(a[i] < v < b[i] for i, v in enumerate(q.calc_center_median()) if i != ax)]
+                bmesh.ops.bisect_plane(bm, geom=[*{v for q in fs for v in q.verts}, *{e for q in fs for e in q.edges}, *fs], plane_co=np.eye(3)[ax] * at, plane_no=np.eye(3)[ax])
             bm.to_mesh(me); bm.free()
         if within is not None:
             drips = [d for d in drips if ((np.array(d[:3]) > lo - 1) & (np.array(d[:3]) < hi + 1)).all()]

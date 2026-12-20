@@ -313,7 +313,7 @@ def wire(k, path, clips=0.6, r=0.006, mat='iron'):
             for j in range(2):
                 t = (i + j / 2) / n; q = a.lerp(b, t); q.y -= (0.014 * j if flat else 0); pts.append(q)
             k.box(a.lerp(b, i / n) - V((0.008, 0.012, 0.012)), a.lerp(b, i / n) + V((0.008, 0.012, 0.008)), mat, 0)
-    k.tube(pts + [p[-1]], r, mat, 4)
+    k.box(p[-1] - V((0.008, 0.012, 0.012)), p[-1] + V((0.008, 0.012, 0.008)), mat, 0); k.tube([pts[0] - V((0, 0, 0.03)), *pts, p[-1], p[-1] - V((0, 0, 0.03))], r, mat, 4)
 
 
 def beams(k, x0, x1, out=0.16, every=0.55, r=0.055):

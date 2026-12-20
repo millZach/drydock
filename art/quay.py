@@ -20,22 +20,22 @@ def boat(k, l=5.6, w=2.0, h=0.95, hull='paint_white', band='paint_blue', inside=
             outer = [[(X(t, j / (m - 1)), q[j][1], s * (q[j][0] + lap)), (X(t, (j + 1) / (m - 1)), q[j + 1][1], s * q[j + 1][0])] for t, q in zip(ts, rows)]
             pts = [p for pair in outer for p in pair]; f = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1)[::s] for i in range(n)]
             k.piece(pts, f, mat, 0.12)
-            inner = [(x, y + 0.012, z - s * 0.026) for x, y, z in pts]; k.grime = 0.5
+            inner = [(x, y + 0.012, s * max(0.0, abs(z) - 0.026)) for x, y, z in pts]; k.grime = 0.5
             k.piece(inner, [q[::-1] for q in f], inside, 0.1)
         rail = [V((X(t, 1), q[-1][1] + 0.006, s * max(0.0, q[-1][0] - 0.012))) for t, q in zip(ts, rows)]
         k.grime = 0.4; k.tube(rail, 0.026, 'wood', 7)
         for i in range(3, n - 2, 2):                                       # ribs
             q, t = rows[i], ts[i]; k.tube([(X(t, 0.5), a + 0.02, s * max(0, b - 0.035)) for b, a in q[1:]], 0.013, inside, 5, caps=False)
-    k.grime = 0.6; k.prism([(-0.022, -0.06), (0.022, -0.06), (0.022, 0.03), (-0.022, 0.03)], (-l * 0.44, 0.0, 0), (l * 0.44, 0.0, 0), 'wood_dark', bevel=0.006)
-    for e in (-1, 1):                                                      # stem posts
-        k.tube([(e * l * 0.42, 0.0, 0), (e * l * 0.475, h * 0.45, 0), (e * l * 0.5, h * 1.12, 0), (e * l * 0.503, h * 1.28, 0)], 0.032, 'wood', 8, bend=0.1)
+    k.grime = 0.6; k.prism([(-0.022, -0.06), (0.022, -0.06), (0.022, 0.03), (-0.022, 0.03)], (-l * 0.29, 0.0, 0), (l * 0.29, 0.0, 0), 'wood_dark', bevel=0.006)
+    for e in (-1, 1):                                                      # stem posts: the keel goes on up the ends
+        k.tube([*[(e * l * 0.465 * t, h * 0.55 * t ** 5 - 0.02, 0) for t in (0.58, 0.7, 0.8, 0.9, 0.97)], (e * l * 0.472, h * 0.7, 0), (e * l * 0.5, h * 1.12, 0), (e * l * 0.503, h * 1.28, 0)], 0.032, 'wood', 8)
     for t in (-0.52, 0.02, 0.5):                                           # seats
         b = section(t, l, w, h)[4]; k.grime = r.uniform(0.2, 0.6); k.box((t * l / 2 - 0.13, b[1] + 0.06, -b[0] + 0.04), (t * l / 2 + 0.13, b[1] + 0.092, b[0] - 0.04), 'wood', 0.008)
     for i in range(7):                                                     # floor boards
         z = (i - 3) * 0.105; k.grime = r.uniform(0.4, 0.9); k.box((-l * 0.27, 0.115, z - 0.048), (l * 0.27, 0.133, z + 0.048), 'wood', 0.004)
     for s in (-1, 1):                                                      # oars along the seats
-        k.tube([(-l * 0.34, h * 0.64, s * 0.3), (l * 0.3, h * 0.72, s * 0.42)], 0.019, 'wood', 8)
-        with k.at(l * 0.3, h * 0.72, s * 0.42, rz=0.04):
+        k.tube([(-l * 0.36, h * 0.64, s * 0.2), (l * 0.2, h * 0.72, s * 0.3)], 0.019, 'wood', 8)
+        with k.at(l * 0.2, h * 0.72, s * 0.3, rz=0.04):
             k.box((-0.02, -0.011, -0.065), (0.62, 0.011, 0.065), 'paint_white', 0.009)
     k.lathe((-l * 0.25, 0.16, 0), (0, 1, 0), [(0.16, 0), (0.18, 0.03), (0.16, 0.06), (0.17, 0.09), (0.15, 0.12), (0.06, 0.12), (0.05, 0.02)], 'linen', 16, caps=False)     # a coil of rope
 

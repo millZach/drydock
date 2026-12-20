@@ -219,8 +219,9 @@ const THROUGH = /* glsl */`
   if (behind > 0.0) reflectedLight.directDiffuse += behind * sunColor * sunVisible(vWorld, -geoWorld) * RECIPROCAL_PI * diffuseColor.rgb * (0.35 + diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.02)));
 `;
 
-export function surfaceMaterial({ decal = false, ao = true } = {}) {
-  const m = new THREE.MeshStandardMaterial({ transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+/** thin: leaves and cloth, drawn from both sides. */
+export function surfaceMaterial({ decal = false, ao = true, thin = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ side: thin ? THREE.DoubleSide : THREE.FrontSide, transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   if (decal) m.defines = { ...m.defines, DECAL: '' };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, maps);

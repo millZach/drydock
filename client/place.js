@@ -62,19 +62,19 @@ export class Place {
     if (!this.hurry) await this.index(wait);
   }
 
-  /** Into the scene and onto the graphics card. view lends the renderer, the daylight and the two materials. */
-  async show({ renderer, scene, day, mat, paint }) {
+  /** Into the scene and onto the graphics card. view lends the renderer, the daylight and the three materials. */
+  async show({ renderer, scene, day, mat, paint, leaf }) {
     const { look, group } = this;
     const [, , sky] = await Promise.all([this.load(), this.scans.show(renderer, (f) => this.file(f)), this.file(`textures/${look.from}.sky.avif`)]);
-    if (!group.children.length) this.build(mat, paint);
+    if (!group.children.length) this.build(mat, paint, leaf);
     day.set(look, this.light); await day.sky(scene, sky); scene.add(group);
   }
 
-  build(mat, paint) {
+  build(mat, paint, leaf) {
     const { look, group } = this, add = (o) => { o.matrixAutoUpdate = false; group.add(o); };
     look.models.forEach((name, i) => {
-      for (const { geometry, decal } of this.meshes[i]) {
-        const o = new THREE.Mesh(geometry, decal ? paint : mat); if (decal) o.layers.set(1); else if (!look.scenery.includes(name)) this.solid.push(geometry);
+      for (const { geometry, decal, thin } of this.meshes[i]) {
+        const o = new THREE.Mesh(geometry, decal ? paint : thin ? leaf : mat); if (decal) o.layers.set(1); else if (!look.scenery.includes(name)) this.solid.push(geometry);
         add(o);
       }
     });

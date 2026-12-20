@@ -102,14 +102,14 @@ def mass(row, j):
     def pick(p, n, mats):                                                  # floors are stone on top only, and roofs are older than walls
         flat, upright = n[:, 1] > 0.8, n[:, 1] < 0.6; q = p * (side, 1, 1)
         for name, top, under in (('paving', 'lime_edge', 'lime_rubble'), ('quay', 'flag', 'stone')):
-            at = mats == name; mats[at] = np.where(upright, under, np.where(np.abs(p[:, 1] - 9) < 0.1, 'earth', top))[at]; mats[at & ~upright & (p[:, 1] - 3 * np.round(p[:, 1] / 3) > 0.012)] = 'lime'            # where a wall curves out of it
+            at = mats == name; mats[at] = np.where(upright, under, np.where((np.abs(p[:, 1] - 9) < 0.1) & flat, 'earth', top))[at]; mats[at & ~upright & (p[:, 1] - 3 * np.round(p[:, 1] / 3) > 0.012)] = 'lime'            # where a wall curves out of it
         mats[(mats == 'lime') & flat] = 'lime_old'; mats[(mats == 'wood') & (n[:, 1] < 0.93)] = 'lime'; mats[(mats == 'lime_rubble') & (p[:, 1] > 22)] = 'stone'
         if side > 0:
             room = np.any([inside(q, (*b[:5], b[5] + 0.31)) for b in ROOMS], 0)
             for b in ochre:
-                mats[(mats == 'lime') & inside(q, (*b[:5], b[5] - 0.06)) & ~room & (n[:, 1] > -0.6)] = 'ochre'
+                mats[(mats == 'lime') & inside(q, (*b[:5], b[5] - 0.06)) & ~room & (n[:, 1] > -0.6) & (p[:, 1] % 3 > 0.08)] = 'ochre'
         return mats
-    dado = [((x0 - 0.1, 0, z0 - 0.1), (x1 + 0.1, 0, z1 + 0.1), y) for x0, x1, z0, z1, _, y in ochre] if side > 0 else []
+    dado = [((x0 - 0.3, y0 - 0.1, z0 - 0.3), (x1 + 0.3, top, z1 + 0.3), *cut) for x0, x1, z0, z1, y0, top in ochre for cut in ((1, top), (1, 0.08), (1, 3.08), (1, 6.08), (1, 9.08), (0, x0 - 0.06), (0, x1 + 0.06), (2, z0 - 0.06), (2, z1 + 0.06))] if side > 0 else []          # and it stands on a white foot
     ob = L.build(within=(lo, hi), pick=pick, finest=0.5, adaptivity=0.2, level=dado, drips=front.drips()); print(ob.name, len(ob.data.polygons), 'faces')
 
 
@@ -251,7 +251,7 @@ def fit(k, i):
         if i.get('box'):
             windowbox(k, w)
     elif kind == 'slit':
-        house.window(k, w, h, paint, None)
+        house.window(k, w, h, paint, None); house.trim(k, w, h, t=0.07, sill=0.06)
         for q in (-1, 1):
             k.tube([(q * w / 6, 0, -0.06), (q * w / 6, h, -0.06)], 0.009, 'iron', 6, caps=False)
     elif kind == 'french':
@@ -707,7 +707,7 @@ def growing(side):
         for n, (way, at), u0, u1, y, out in PERGOLAS:                      # vines over the beams, trailing between them
             P = lambda a, b, d: (a, b, at + d) if way[0] == 'z' else (at + d, b, a); u = np.linspace(u0 + 0.2, u1 - 0.2, round((u1 - u0) / 0.42))
             bush(gs[n], [(*P(a + r.uniform(-0.1, 0.1), y + 0.17, d), 0.36, 0.13, 0.36) for a in u for d in np.linspace(0.25, out, 4) if r.random() < 0.8], 4200, size=(0.06, 0.11), flower=0.5, mats=('leaf', 'leaf', 'leaf', 'leaf_dry'), droop=0.2, wide=0.9, shape='vine')
-            vine(k, [P(u0 + 0.1, y - 2.5, 0.15), P(u0 + 0.2, y - 1.7, 0.1), P(u0 + 0.05, y - 0.8, 0.12), P(u0 + 0.2, y + 0.1, 0.2), P(u0 + 1.6, y + 0.16, out * 0.5), P(u1 - 0.8, y + 0.16, out * 0.6)], 0.05, 0.012)
+            vine(k, [P(u0 + 0.1, y - 2.5, 0.08), P(u0 + 0.2, y - 1.7, 0.07), P(u0 + 0.05, y - 0.8, 0.08), P(u0 + 0.2, y + 0.1, 0.2), P(u0 + 1.6, y + 0.16, out * 0.5), P(u1 - 0.8, y + 0.16, out * 0.6)], 0.05, 0.012)
             for _ in range(11):
                 a, d = r.uniform(u0, u1), r.choice((out, out, out * 0.5)); hang(k, gs[n], P(a, y + 0.1, d), P(a + 0.06, 0, d + 0.05), r.uniform(0.25, 0.6), size=0.06, flower=0)
     wall = [(25.02, 12.56 + 0.05 * (i % 2), -11.6 + 0.3 * i, 0.3, 0.24 + 0.08 * (i % 3), 0.26) for i in range(7)] + [(25.22, 12.2 - 0.34 * i, -11.1 + 0.12 * i, 0.14, 0.3, 0.34 - 0.05 * i) for i in range(4)]; kinds = {} if west else vines

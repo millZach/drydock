@@ -30,7 +30,7 @@ export class View {
     this.day = new Daylight(r); this.scene.add(this.day.sun);
     this.frame = new Frame(r, this.q);
     this.avatars = []; this.place = null;          // the map on the screen: place.js
-    this.mat = surfaceMaterial(); this.paint = surfaceMaterial({ decal: true });
+    this.mat = surfaceMaterial(); this.paint = surfaceMaterial({ decal: true }); this.leaf = surfaceMaterial({ thin: true });
     this.rifle = new Rifle(); this.carry = rifle;
     this.ready = false;
     this.resize();
