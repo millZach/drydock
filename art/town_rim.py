@@ -116,6 +116,7 @@ def coat(me, near):
             u += 0.02; v -= 0.02; t = (g(v) - g(u)) / (v - u); planes.append((out_of(f['wall'], u, g(u) + 0.5, 0), (0, 1, -t) if side else (-t, 1, 0)))
         for at, way in planes:
             bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=turn(at), plane_no=turn(way), dist=1e-4)
+    openings(bm, near)
     bm.to_mesh(me); bm.free(); count = len(me.polygons); q, n = np.empty(count * 3), np.empty(count * 3); me.polygons.foreach_get('center', q); me.polygons.foreach_get('normal', n); q, n = (v.reshape(-1, 3)[:, [0, 2, 1]] * (1, 1, -1) for v in (q, n))
     slots = np.empty(count, np.int32); me.polygons.foreach_get('material_index', slots); mats = np.array([m.name for m in me.materials], object)[slots]
     for f in near:
@@ -125,6 +126,26 @@ def coat(me, near):
     for m in names:
         me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
     me.polygons.foreach_set('material_index', np.array([names.index(m) for m in mats], np.int32)); me.update()
+
+
+def openings(bm, near):
+    """Cut windows and doors out of the plaster as clean rectangles: cells this coarse would leave some across their corners. Frames cover the cut."""
+    bm.normal_update(); turn = lambda v: (v[0], -v[2], v[1]); up = (0, 0, 1)
+    for f in near:
+        wall = f['wall']; side = wall[0][0] == 'x'; along = lambda v: -v[1] if side else v[0]; out = V(turn(out_of(wall, 0, 0, 1))) - V(turn(out_of(wall, 0, 0, 0))); at = V(turn(out_of(wall, 0, 0, 0))).dot(out)
+        mine = {q for q in bm.faces if q.normal.dot(out) > 0.5 and abs(q.calc_center_median().dot(out) - at) < 0.4}
+        for u, y, w, h, *_ in (*f['holes'], *f['doors']):
+            u0, u1, y0, y1 = u - w / 2 - 0.05, u + w / 2 + 0.05, y - 0.05, y + h + 0.05; hit = set()
+            for q in mine:
+                us, ys = [along(v.co) for v in q.verts], [v.co[2] for v in q.verts]
+                if max(us) > u0 and min(us) < u1 and max(ys) > y0 and min(ys) < y1:
+                    hit.add(q)
+            mine -= hit
+            for where, way in (*((turn(out_of(wall, e, 0, 0)), (0, 1, 0) if side else (1, 0, 0)) for e in (u0, u1)), ((0, 0, y0), up), ((0, 0, y1), up)):
+                cut = bmesh.ops.bisect_plane(bm, geom=[*{v for q in hit for v in q.verts}, *{e for q in hit for e in q.edges}, *hit], plane_co=where, plane_no=way, dist=1e-4)
+                hit = {q for q in cut['geom'] if isinstance(q, bmesh.types.BMFace)}
+            gone = {q for q in hit for c in (q.calc_center_median(),) if u0 < along(c) < u1 and y0 < c[2] < y1}
+            mine |= hit - gone; bmesh.ops.delete(bm, geom=list(gone), context='FACES')
 
 
 def walls(name, lo, hi, every, voxel=0.1):
@@ -150,9 +171,6 @@ def walls(name, lo, hi, every, voxel=0.1):
                 if all(not (abs(e - u) < w / 2 + 0.5 and y < y0 + h) for u, y, w, *_ in (*f['holes'], *f['doors'])) and free(f['wall'], e, y0 + 0.1, 0.8, h):
                     for j in range(16):
                         t = j / 16; slab(L, f, e - 0.4 + 0.08 * t, e + 0.4 - 0.08 * t, low if j == 0 else y0 + h * t, y0 + h * (t + 1 / 16), -0.2, d + 0.13 * (1 - t) ** 0.8, 'lime_old', grime=0.35)
-    for f in near:
-        for u, y, w, h, *_ in (*f['holes'], *f['doors']):
-            p, q = np.sort([out_of(f['wall'], u - w / 2 - 0.05, y - 0.05, -0.5), out_of(f['wall'], u + w / 2 + 0.05, y + h + 0.05, 0.3)], axis=0); L.cut(p, q)
     ob = L.build(within=(lo, hi), finest=4, adaptivity=0.7); coat(ob.data, near)
     me = ob.data; co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = coarse(co.reshape(-1, 3), 128); me.vertices.foreach_set('co', co.ravel()); vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
     col = me.color_attributes['Col'].data; c = np.empty(len(vi) * 4, np.float32); col.foreach_get('color', c); c = c.reshape(-1, 4); p = co[vi]           # Blender's axes: z up, y = -z
@@ -186,8 +204,7 @@ def window(k, w, h, paint, kind, lit, pitch, deep=0.17):
     """What fills an opening in a front. kind: bars, closed or open. lit: somebody is at home."""
     r = k.rng; z = -deep; k.grime = r.uniform(0.1, 0.35); surround(k, w, h); k.grime = r.uniform(0.25, 0.55)
     k.box((-w / 2 - 0.09, -0.05, z), (w / 2 + 0.09, 0.004, 0.06), 'stone', 0, skip='z-')
-    if kind != 'closed':
-        k.piece([(-w / 2 - 0.04, -0.03, z), (w / 2 + 0.04, -0.03, z), (w / 2 + 0.04, h + 0.04, z), (-w / 2 - 0.04, h + 0.04, z)], [(0, 1, 2, 3)], 'pane' if lit else 'glass', 0, False)
+    k.piece([(-w / 2 - 0.04, -0.03, z), (w / 2 + 0.04, -0.03, z), (w / 2 + 0.04, h + 0.04, z), (-w / 2 - 0.04, h + 0.04, z)], [(0, 1, 2, 3)], 'wood_dark' if kind == 'closed' else 'pane' if lit else 'glass', 0, False)
     if kind == 'bars':
         for i in range(3):
             x = (i - 1) * w / 3.4; k.box((x - 0.009, 0, -0.06), (x + 0.009, h, -0.042), 'iron', 0, skip='y- y+')
