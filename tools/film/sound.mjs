@@ -31,9 +31,9 @@ try {
     }
     // the place: the town's sea and wind all along, quieter on the dock, a gull over the first sunset and the church bell over the last
     const bed = new OfflineAudioContext(2, (secs + TAIL) * RATE, RATE), loop = (n, level) => { const b = bed.createBufferSource(), g = bed.createGain(); b.buffer = buffers.get(n); b.loop = true; g.gain.value = 0; for (const s of shots) g.gain.setTargetAtTime(level(s), Math.max(0, s.from - 0.02), 0.03); b.connect(g).connect(bed.destination); b.start(0, 2); };
-    loop('sea', (s) => (s.map === 'dock' ? 0.05 : s.name === 'boathouse' ? 0.1 : s.name === 'sun' || s.name === 'fall' ? 0.2 : 0.13)); loop('wind', (s) => (s.map === 'dock' ? 0.14 : s.name === 'airshot' || s.name === 'fling' ? 0.2 : 0.09));
+    loop('sea', (s) => (s.map === 'dock' ? 0.12 : s.name === 'boathouse' ? 0.3 : s.name === 'sun' || s.name === 'fall' ? 0.65 : 0.4)); loop('wind', (s) => (s.map === 'dock' ? 0.3 : s.name === 'airshot' || s.name === 'fling' ? 0.45 : 0.2));
     const once = (n, t, gain, pan) => { const b = bed.createBufferSource(), g = bed.createGain(), p = bed.createStereoPanner(); b.buffer = buffers.get(n); g.gain.value = gain; p.pan.value = pan; b.connect(g).connect(p).connect(bed.destination); b.start(t); }, last = shots.at(-1).from;
-    once('gull', 1.15, 0.22, -0.5); once('bell', last + 1.35, 0.5, 0.15); add(await bed.startRendering(), 0);
+    once('gull', 1.15, 0.4, -0.5); once('bell', last + 1.35, 0.9, 0.15); add(await bed.startRendering(), 0);
     const n = secs * RATE, d = new Float32Array(n * 2); let peak = 0; for (let i = 0; i < n; i++) { const out = Math.min(1, (n - i) / (0.45 * RATE)); for (const c of [0, 1]) { d[2 * i + c] = mix[c][i] * out; peak = Math.max(peak, Math.abs(d[2 * i + c])); } }
     const bytes = new Uint8Array(d.buffer); let str = ''; for (let i = 0; i < bytes.length; i += 32768) str += String.fromCharCode(...bytes.subarray(i, i + 32768)); return { data: btoa(str), peak, counts, missing: [...names].filter((n) => !buffers.has(n)), long: Object.fromEntries(['gull', 'bell'].map((n) => [n, buffers.get(n).duration])) };
   }, { shots, secs: at });
