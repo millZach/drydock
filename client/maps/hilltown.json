@@ -1,6 +1,6 @@
 {
   "_about": "How Hill Town looks. The meaning of every number is in dock.json. thin: leaves and cloth, which let this much of the sun through and are drawn from both sides. glow: how brightly it shines by itself. roam: its stains never come back at regular distances. light.tone, dusk, disc: see art/pack.py.",
-  "models": ["hill_harbour", "hill_market", "hill_garden", "hill_church", "hill_street", "hill_west", "hill_east", "hill_middle", "hill_green", "hill_edge", "hill_far"], "scenery": ["hill_far"],
+  "models": ["hill_harbour", "hill_market", "hill_garden", "hill_church", "hill_street", "hill_west", "hill_east", "hill_middle", "hill_green", "hill_rim", "hill_far"], "scenery": ["hill_far"],
   "light": { "sun": [-0.417, 0.165, 0.894], "power": 5.2, "color": [1.0, 0.63, 0.34], "sky": 0.62, "tone": [1.0, 1.0, 1.0], "dusk": [[1.35, 1.0, 0.7], [0.9, 0.95, 1.05]], "disc": 5, "skyMax": 6.0, "ground": [0.30, 0.24, 0.20] },
   "near": [[-40, -1, -28], [40, 21, 30]], "far": [[-160, -2, -120], [160, 40, 160]], "people": [[-37, -0.5, -26], [37, 20, 26]],
   "sea": { "y": -0.8, "dry": [-32, 32, -200, 25] },

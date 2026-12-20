@@ -20,7 +20,7 @@ from cloth_line import awning, line, sheet, shirt
 from front import BANKS, DADO, EAST, HOUSES, ITEMS, OCHRE, ROOMS, SOLIDS, SPANS, THIN, WEST, steps
 from garden import Green, bed, bush, pot, shoot, tree, vine
 from kit import Kit, V
-from lime import Lime, finish, noise
+from lime import Lime, noise
 from town_rim import border
 
 MAP = 'hilltown'
@@ -77,8 +77,8 @@ def mass(row, j):
             continue
         mat, grime = LIME[s['mat']]; m = [(p + q) / 2 for p, q in zip(a, b)]; name = front.house_at(*m); tag = (1 + names.index(name) if name else 20 + round(m[1] / 3) if s['mat'] == 'stone' else 30 + round(abs(m[0]) + m[2]) % 20) + 50 * (m[0] > 0)
         if s['kind'] == 'ramp':                                            # only what lies under the steps; they are laid in build_hill_street
-            for p, q, r, t, y in steps(s):
-                L.box((p, min(s['y0'], s['y1']) - 0.5, r), (q, y - 0.25, t), mat, grime=grime)
+            c = 'xyz'.index(s.get('along', 'x')); c0, c1 = s['xyz'[c] + '0'], s['xyz'[c] + '1']; y0, up = s['y0'], s['y1'] - s['y0']
+            L.shape((a[0], a[1] - 0.5, a[2]), b, lambda x, y, z: y < y0 + up * ((x, 0, z)[c] - c0) / (c1 - c0) - 0.2 + 0 * x + 0 * z, mat, grime=grime)
         elif s['kind'] == 'mesh':
             if s['mat'] == 'parapet':                                      # as high over every step
                 L.shape((a[0], a[1] - 0.3, a[2]), b, lambda x, y, z, a=a, b=b: y < a[1] + 0.9 + (b[1] - 0.9 - a[1]) * (b[2] - z) / (b[2] - a[2]) + 0 * x, mat, grime=grime)
@@ -695,66 +695,3 @@ def cloth(side):
 def build_hill_green():
     for side in (WEST, EAST):
         growing(side); cloth(side)
-
-
-# ---- stand-ins until art/town_rim.py brings the edge of town and what lies beyond it
-def build_hill_edge():
-    k = Kit('edge')
-    for s, a, b in SPANS:
-        if border(s):
-            k.grime = 0.3; k.box(a, b, 'lime' if a[0] + b[0] < 0 else 'lime_old', 0.04)
-    k.build()
-
-
-def land(x, z):
-    """Height of the hillside the town stands on, and of the coast to both sides of it."""
-    p = np.stack([x, 0 * x, z], 1); a = np.abs(x); out = np.clip((a - 45) / 400, 0, 1) ** 1.3 * np.where(x > 0, 330, 210)
-    shore = 24 + out + np.clip((a - 37) / 40, 0, 1) * (noise(p, 60, 1) * 14 + noise(p, 17, 2) * 5) - 170 * np.clip((a - 520) / 200, 0, 1) ** 2
-    d = shore - z; h = np.where(d > 0, 13 * np.clip(d / 50, 0, 1) ** 0.8 + 55 * np.clip((d - 45) / 190, 0, 1) ** 1.2, d * 0.4)
-    far = np.clip((np.maximum(a - 37, -26 - z)) / 25, 0, 1)
-    return h - 0.7 + far * (noise(p, 45, 3) * 5 + noise(p, 13, 0) * 1.6 + noise(p, 5, 1) * 0.7) * np.clip(d / 14, 0, 1)
-
-
-def build_hill_far():
-    """What lies round the town and is never reached: the hillside, two islands, the quay's face and boats at their moorings."""
-    s = np.linspace(-1, 1, 121); xs = np.sinh(s * 4.2) / math.sinh(4.2) * 900; t = np.linspace(0, 1, 90); zs = 420 - t * 900
-    xs = np.unique(np.concatenate([xs[np.abs(xs) > 37], [-37, 37], np.linspace(-37, 37, 9)])); zs = np.unique(np.concatenate([np.linspace(-420, -60, 24), np.linspace(-60, 60, 41), np.linspace(60, 420, 25), [-26, 25]]))
-    X, Z = np.meshgrid(xs, zs, indexing='ij'); ground('hillside', X, Z, land(X.ravel(), Z.ravel()).reshape(X.shape), lambda x, z: (np.abs(x) < 37) & (z < 25) & (z > -26))
-    for i, (x, z, r, h) in enumerate(((-420, 900, 210, 46), (150, 1150, 260, 70))):
-        u, v = np.meshgrid(np.linspace(-1, 1, 76), np.linspace(-1, 1, 36), indexing='ij'); d = np.clip(1 - (u * u + v * v), 0, 1); q = np.stack([u.ravel() * r, 0 * u.ravel() + i * 50, v.ravel() * r], 1)
-        rough = sum((1 - 2 * np.abs(noise(q, r * s, n))) * a for s, a, n in ((0.5, 0.5, 1), (0.21, 0.28, 2), (0.09, 0.1, 3), (0.045, 0.03, 0))).reshape(u.shape)
-        ground(f'island{i}', x + u * r, z + v * r * 0.6, h * (d ** 0.6 * (0.55 + 0.6 * rough) + 0.12 * np.minimum(d * 8, 1)) - 3, lambda x, z: x > 1e9)
-    k = Kit('scrub', 10); g = k.rng
-    for i in range(1300):                                                  # bushes, and cypresses that stand over the walls
-        x, z, tall = g.choice((-1, 1)) * (39 + g.expovariate(1 / 55)), g.uniform(-160, 90), i % 13 == 0; y = float(land(np.array([x]), np.array([z]))[0])
-        if y < 0.8 or (tall and y < 5):
-            continue
-        s = g.uniform(0.5, 1.7) * (1 + max(0, abs(x) - 60) / 70); prof = [(0.1, 0), (0.9, 0.1), (1.0, 0.45), (0.62, 0.85), (0, 1)]; h = s * g.uniform(0.7, 1.1)
-        if tall:
-            s, h, prof = g.uniform(0.6, 0.95), g.uniform(5, 8.5), [(0.2, 0), (0.75, 0.07), (1.0, 0.25), (0.86, 0.5), (0.5, 0.8), (0, 1)]
-        k.grime = g.uniform(0.2, 0.9); k.lathe((x, y - 0.3, z), (g.gauss(0, 0.04), 1, g.gauss(0, 0.04)), [(a * s * g.uniform(0.85, 1.15), b * h) for a, b in prof], 'scrub' if tall or g.random() < 0.8 else 'leaf_dry', 8, caps=False)
-    k.build()
-    k = Kit('mooring', 8); quay.blocks(k, -37, 37, -1.6, 0.0, 25.03)
-    for x, z, ry, hull, band in ((6.5, 27.3, 0.12, 'paint_white', 'paint_blue'), (14.5, 28.2, -0.5, 'paint_blue', 'paint_white'), (-9, 27.6, 0.2, 'paint_green', 'paint_white'), (-21, 29, 1.2, 'paint_white', 'paint_green'), (24, 27.4, -0.1, 'paint_white', 'paint_blue')):
-        with k.at(x, -1.02, z, ry=ry, rx=k.rng.uniform(-0.03, 0.03)):
-            quay.boat(k, hull=hull, band=band)
-        c, n = math.cos(ry), math.sin(ry)
-        for e in (-1, 1):
-            at = (x + e * 1.2, -0.28, 25.05)
-            with k.at(*at):
-                quay.ring(k)
-            quay.rope(k, (at[0], -0.36, 25.09), (x + e * c * 2.6, 0.02, z - e * n * 2.6), 0.3)
-    k.build()
-
-
-def ground(name, X, Z, Y, hole):
-    """Rough land over a grid of points, rock with scrub on it."""
-    n, m = X.shape; i, j = np.meshgrid(np.arange(n - 1), np.arange(m - 1), indexing='ij'); a = (i * m + j).ravel(); q = np.stack([a, a + 1, a + m + 1, a + m], 1); p = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1); mid = p[q].mean(1)
-    q = q[~hole(mid[:, 0], mid[:, 2]) & (p[q][:, :, 1].max(1) > -1.2)]; f = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
-    no = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]); no /= np.linalg.norm(no, axis=1, keepdims=True) + 1e-9; vn = np.zeros_like(p)
-    for c in range(3):
-        np.add.at(vn, f[:, c], no)
-    vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-9
-    me = bpy.data.meshes.new(name); me.from_pydata(p.tolist(), [], f.tolist())
-    me.materials.append(bpy.data.materials.get('scrub') or bpy.data.materials.new('scrub')); col = np.zeros((len(f) * 3, 4)); col[:, 1] = np.clip(0.4 + noise(p[f.ravel()], 12, 3) * 0.4, 0, 1); col[:, 3] = 1
-    finish(me, p[f.ravel()], vn[f.ravel()], np.full(len(f), 1), np.zeros(len(f)), col, np.full(len(f), 3)); bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, me))

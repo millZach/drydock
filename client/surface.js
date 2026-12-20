@@ -200,7 +200,7 @@ const SURFACE = /* glsl */`
 `;
 const NORMAL = /* glsl */`
   vec3 tl = vKind.y == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), bl = vKind.y == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-  tl = normalize(tl - own * dot(own, tl)); bl = normalize(bl - own * dot(own, bl));
+  tl -= own * dot(own, tl); bl -= own * dot(own, bl); tl /= max(length(tl), 1e-4); bl /= max(length(bl), 1e-4);      // a normal may lie along one of them
   bump.xy *= 0.95;
   // a chipped edge has a lip that catches the light
   vec2 lip = vec2(dFdx(gone), dFdy(gone)) * 0.0011;
