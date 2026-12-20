@@ -26,10 +26,10 @@ export function lookOf(map) {
 }
 
 export class Place {
-  /** full: the player wants the scans at full size. */
-  constructor(map, full) {
+  /** full: the player wants the scans at full size. there() is called once everything is loaded. */
+  constructor(map, full, there = () => {}) {
     const look = this.look = lookOf(map);
-    Object.assign(this, { map, full, group: new THREE.Group(), solid: [], files: new Map(), scans: new Scans(look, full), ready: false, hurry: false, part: 0 });
+    Object.assign(this, { map, full, there, group: new THREE.Group(), solid: [], files: new Map(), scans: new Scans(look, full), ready: false, hurry: false, part: 0 });
     this.meshes = new Array(look.models.length);
   }
 
@@ -46,7 +46,7 @@ export class Place {
    * Everything that can be done without the graphics card. With `rest` it is background work: two files at a time, and
    * `await rest()` before every piece, which is a few milliseconds. Asking again without it ends that consideration.
    */
-  load(rest) { if (!rest) this.hurry = true; return (this.loading ??= this.bring(rest).then(() => { this.ready = true; }, (e) => { this.loading = null; throw e; })); }
+  load(rest) { if (!rest) this.hurry = true; return (this.loading ??= this.bring(rest).then(() => { this.ready = true; this.there(); }, (e) => { this.loading = null; throw e; })); }
 
   async bring(rest) {
     const { look, scans } = this, { models } = look, wait = () => (this.hurry ? null : rest()); let done = 0;

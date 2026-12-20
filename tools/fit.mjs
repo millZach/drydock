@@ -1,18 +1,18 @@
-// Does the art agree with what stops a bullet? Fires shots a player could fire at both the modeled dock and the
-// collision, and lists where they disagree.   node tools/fit.mjs [--shots 60000] [--limit 0.25]
+// Does the art agree with what stops a bullet? Fires shots a player could fire at both a map's models and its
+// collision, and lists where they disagree.   node tools/fit.mjs [dock] [--shots 60000] [--limit 0.25]
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import dock from '../shared/maps/dock.js';
+import { MAPS } from '../shared/maps/index.js';
 import { solidTriangles } from '../shared/maps/build.js';
 
-const SOLIDS = dock.solids;
+const id = process.argv[2]?.startsWith('--') ? 'dock' : process.argv[2] ?? 'dock', { solids: SOLIDS, grid } = MAPS[id], { models, scenery = [], dressed } = JSON.parse(readFileSync(`client/maps/${id}.json`, 'utf8'));
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
 const shots = arg('shots', 60000), limit = arg('limit', 0.25);
 
 const pos = [], owner = [], names = [];
-for (const name of ['shell', 'ship', 'crane', 'props']) {
+for (const name of models.filter((m) => !scenery.includes(m))) {
   const f = readFileSync(`public/models/${name}.bin`), buf = f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength), n = new Uint32Array(buf, 4, 1)[0];
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
   for (const m of head.meshes) {
@@ -37,8 +37,8 @@ const inside = (x, y, z) => SOLIDS.some((s) => {
   return Math.abs(dx * c - dz * n) < s.w / 2 && Math.abs(dx * n + dz * c) < s.d / 2 && y > s.y && y < s.y + s.h;
 });
 for (let tries = 0; eyes.length < 500 && tries < 20000; tries++) {        // every floor a player can stand on, with headroom
-  const x = rnd() * 71 - 35.5, z = rnd() * 43 - 21.5;
-  for (let y = 14; y > 0.1;) {
+  const x = (rnd() * 2 - 1) * grid.x, z = (rnd() * 2 - 1) * grid.z;
+  for (let y = grid.top; y > 0.1;) {
     ray.origin.set(x, y, z); ray.direction.copy(down);
     const f = hit.raycastFirst(ray, THREE.DoubleSide); if (!f) break;
     y -= f.distance + 0.01;
@@ -56,7 +56,8 @@ for (let i = 0; i < shots; i++) {
   ray.origin.copy(e); ray.direction.set(Math.cos(t) * r, y, Math.sin(t) * r);
   const a = art.raycastFirst(ray, THREE.FrontSide), b = hit.raycastFirst(ray, THREE.DoubleSide);
   if (!a && !b) continue;
-  if (!b && Math.max(Math.abs(ray.origin.x + ray.direction.x * a.distance) / 36, Math.abs(ray.origin.z + ray.direction.z * a.distance) / 22) > 1) continue;   // scenery beyond the walls
+  if (!b && Math.max(Math.abs(ray.origin.x + ray.direction.x * a.distance) / (grid.x + 0.5), Math.abs(ray.origin.z + ray.direction.z * a.distance) / (grid.z + 0.5)) > 1) continue;   // scenery beyond the walls
+  if (dressed && ['x', 'y', 'z'].some((k, i) => { const v = ray.origin[k] + ray.direction[k] * Math.min(a?.distance ?? Infinity, b?.distance ?? Infinity); return v < dressed[0][i] || v > dressed[1][i]; })) continue;      // the rest has no models yet
   total++;
   const da = a?.distance ?? 999, db = b?.distance ?? 999;
   // measure across the surface, not along a grazing shot
