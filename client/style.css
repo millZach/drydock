@@ -57,7 +57,7 @@ button:disabled { opacity: .5; cursor: default; }
 .bar { height: 6px; background: rgba(0, 0, 0, .45); } .bar i { display: block; height: 100%; width: 0; background: var(--rust); transition: width .2s; }
 #lobby { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
 #lobby p { margin: 0; } #waiting { margin: 6px 0 0; padding: 0; list-style: none; color: var(--dim); max-height: 7.5em; overflow: auto; }
-#p-phone { margin: auto; } #p-phone p { margin: 0; font-size: 18px; }
+#p-sorry { margin: auto; } #p-sorry p { margin: 0; font-size: 18px; }
 .scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .scores td, .scores th { padding: 6px 0 6px 16px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
 .scores :first-child { text-align: left; padding-left: 10px; } .scores th { color: var(--dim); font-size: 14px; } .scores .me td { color: #fff; font-weight: 600; } .scores .me td:first-child { box-shadow: inset 3px 0 var(--rust-hi); }
 #p-over { width: 500px; } #over-stats { margin-bottom: 14px; }

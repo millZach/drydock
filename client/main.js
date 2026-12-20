@@ -17,6 +17,7 @@ let place = 'lobby';                 // lobby | queue | joining (on the way to a
 let since = 0, foundAt = 0, foundName = '', rival = '';
 const invite = /^#([a-z0-9]{4,12})$/.exec(location.hash)?.[1] ?? null;
 let code = null;
+let guest = false, alone = false;      // in a room by somebody else's link; and nobody else is in it
 
 function show(name) {
   screen = name;
@@ -47,7 +48,7 @@ function toLobby() { quit(); game.idle(); show('home'); }
 function practice() { game.practice(); play(); }
 function find() { $('notice').textContent = ''; if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find' }); }
 /** Into a room by private link: yours or a friend's. */
-function visit(code) { $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
+function visit(code, asGuest = false) { guest = asGuest; alone = false; $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
 /** The opponent is gone before the match began. */
 function again() { net.leave(); foundAt = 0; find(); hud.banner('Opponent left. Back in the queue.', 3); }
 /** Nothing doing online: say why, and leave the player wherever they can go on playing. */
@@ -74,7 +75,7 @@ const lobby = {
   },
 };
 const room = {
-  wait() { foundAt = 0; if (place !== 'joining') place = 'room'; },
+  wait() { foundAt = 0; alone = true; if (place !== 'joining') place = 'room'; },
   found(m) { foundAt = performance.now() + m.ms; foundName = m.name; place = 'found'; sound.play('found', { gain: 0.9 }); if (screen === 'over') { game.practice(); play(); } },
   lost: again,
   full() { stop('That match is full, or over. Ask for a new link.'); },
@@ -111,7 +112,7 @@ view.busy = () => game.mode === 'match' && !game.over;
 game.onRound = (by) => {
   const all = game.table(), at = ['first', 'second', 'third', 'fourth', 'fifth', 'last'][all.findIndex((r) => r.me)];
   $('over-title').textContent = by.you ? 'You won' : `${by.name} won`;
-  $('over-sub').textContent = `${by.you ? `First to ${game.limit} kills.` : `You came ${at}.`}${place === 'queue' || place === 'joining' ? ' You are still in the queue.' : place === 'room' ? ' Your friend has not opened the link yet.' : ''}`;
+  $('over-sub').textContent = `${by.you ? `First to ${game.limit} kills.` : `You came ${at}.`}${place === 'queue' || place === 'joining' ? ' You are still in the queue.' : place === 'room' ? ' Your friend is not here yet.' : ''}`;
   scores($('over-stats'), all); $('again').disabled = false; $('again').textContent = 'Play again';
   hud.show(false); show('over');
 };
@@ -119,7 +120,7 @@ game.onRound = (by) => {
 // ---- buttons
 const click = (id, fn) => $(id).addEventListener('click', () => { sound.start().then(() => sound.play('click', { gain: 0.4 })); fn(); });
 click('find', () => { find(); practice(); });
-click('join', () => { visit(invite); history.replaceState(null, '', location.pathname + location.search); $('join').hidden = true; $('find').className = 'main'; practice(); });
+click('join', () => { visit(invite, true); history.replaceState(null, '', location.pathname + location.search); $('join').hidden = true; $('find').className = 'main'; practice(); });
 click('friend', () => {
   code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   visit(code);
@@ -181,7 +182,7 @@ function frame(now) {
   if (game.mode === 'practice') {
     if (foundAt) { hud.note('', 0.1); hud.banner(`Opponent found: ${foundName}. ${Math.max(1, Math.ceil((foundAt - now) / 1000))}`, 0.3); }
     else if (place === 'queue' || place === 'joining') { const s = Math.floor((now - since) / 1000); hud.note(`Looking for an opponent, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Practice until then.`, 0.3); }
-    else if (place === 'room') hud.note('Waiting for your friend to open the link.', 0.3);
+    else if (place === 'room') hud.note(!guest ? 'Waiting for your friend to open the link.' : alone ? 'Your friend is not here. Ask them for a new link, or wait.' : 'Joining your friend\u2026', 0.3);
   }
   game.frame(dt);
   input.endFrame();
@@ -190,7 +191,7 @@ function frame(now) {
 show('loading');
 view.world = game.world;
 view.load((k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
-  console.error(e); $('loading-text').textContent = `The dock did not load (${e.message}). Reload the page to try again.`;
+  console.error(e); $('loading-text').textContent = `The dock did not load (${e.message}). Reload the page, or open it in Chrome or Edge.`;
 });
 
 // read by tools/play.mjs, which plays the game in two real browsers
