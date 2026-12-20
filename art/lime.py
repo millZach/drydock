@@ -49,7 +49,7 @@ class Lime:
     def __init__(self, name, lo, hi, seed=0, soft=(0.03, 0.06), swell=0.012, voxel=0.05):
         """lo, hi: the corner points everything lies between. soft: how round edges are, at least and at most. swell: how far walls wander."""
         self.name, self.seed, self.soft, self.swell, self.voxel = name, seed, soft, swell, voxel
-        self.lo = np.floor((np.array(lo) - PAD) / voxel) * voxel
+        self.lo = np.floor((np.array(lo) - PAD) / voxel / 8) * voxel * 8          # neighbours share the same coarse grid
         self.n = np.ceil((np.array(hi) + PAD - self.lo) / voxel).astype(int)
         self.id = np.zeros(self.n * 2, np.uint8)
         self.kinds = [('', 0.0, 0.0, 0)]
@@ -135,10 +135,13 @@ class Lime:
                 fs = [q for q in bm.faces if all(a[i] < v < b[i] for i, v in enumerate(q.calc_center_median()) if i != 1)]
                 bmesh.ops.bisect_plane(bm, geom=[*{v for q in fs for v in q.verts}, *{e for q in fs for e in q.edges}, *fs], plane_co=(0, y, 0), plane_no=(0, 1, 0))
             bm.to_mesh(me); bm.free()
-        near = [(np.array((x, y - long / 2, z)), np.array((wide * 1.5 if ax == 'x' else 0.25, long / 2 + 0.1, 0.25 if ax == 'x' else wide * 1.5)), max(0.09, wide)) for x, y, z, ax, wide, long, _ in drips if within is None or ((np.array((x, y, z)) > np.array(within[0]) - 1) & (np.array((x, y, z)) < np.array(within[1]) + 1)).all()]
-        def longest(p, q, flat):                                           # floors are covered with stones; where water runs, dirt needs room to lie
-            m = (np.array(p) + np.array(q)) / 2
-            return next((s for c, e, s in near if (np.abs(m - c) < e).all()), finest * (3 if flat else 1))
+        if within is not None:
+            drips = [d for d in drips if ((np.array(d[:3]) > lo - 1) & (np.array(d[:3]) < hi + 1)).all()]
+        def longest(mid, flat):                                            # floors are covered with stones; where water runs, dirt needs room to lie
+            out = np.where(flat, finest * 3, finest)
+            for x, y, z, ax, wide, long, _ in drips:
+                on = (np.abs(mid[:, 0] - x) < (wide * 1.5 if ax == 'x' else 0.25)) & (np.abs(mid[:, 2] - z) < (0.25 if ax == 'x' else wide * 1.5)) & (np.abs(mid[:, 1] - y + long / 2) < long / 2 + 0.1); out[on] = np.minimum(out[on], max(0.12, wide))
+            return out
         refine(me, longest)
         co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
         for _ in range(3):                                                 # back onto the surface after splitting

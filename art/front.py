@@ -15,7 +15,7 @@ MAP = 'hilltown'
 SOLIDS = json.loads(subprocess.run(['node', '--input-type=module', '-e', "import m from './shared/maps/hilltown.js'; console.log(JSON.stringify(m.solids))"], cwd=maps.ROOT, capture_output=True, text=True, check=True).stdout)
 RISE = 3 / 18
 WEST, EAST = -1, 1
-LOOSE = {'crate', 'stall', 'planter', 'boat', 'bell', 'bound'}              # stands on a floor, or is not there at all
+LOOSE = {'crate', 'stall', 'planter', 'trunk', 'boat', 'bell', 'bound'}     # stands on a floor, or is not there at all
 
 # the houses of one half: x0, x1, z0, z1, y0, y1
 HOUSES = {
@@ -23,7 +23,13 @@ HOUSES = {
     'market': (3, 13, -4, 0, 6, 9), 'upper': (3, 13, -12, -8, 9, 12), 'garden': (19, 25, -8, -4, 9, 12), 'wing': (2.5, 8, -18, -13, 12, 16.5),
     'kiosk': (27, 28.6, 0.4, 2.2, 6, 8.4), 'shed': (26.6, 27.8, -18.6, -15.6, 12, 14.3),
 }
+# the faces of the terraces themselves: the same six numbers, and which way they look
+BANKS = {
+    'mole': (3.4, 16, 6, 14, 0, 3, 'z+'), 'corner': (28, 31, 4, 12, 0, 3, 'z+'), 'prom': (3.4, 7, -4, 6, 3, 6, 'z+'), 'bend': (13, 16, -4, 6, 3, 6, 'z+'), 'edge': (25, 28, -6, 4, 3, 6, 'z+'),
+    'street': (16, 25, -12, -1, 6, 9, 'z+'), 'lane': (28, 31, -14, -6, 6, 9, 'z+'), 'yard': (13, 16, -25, -12, 9, 12, 'z+'), 'brink': (25, 28, -25, -14, 9, 12, 'z+'),
+}
 OCHRE = {'tall', 'garden', 'kiosk'}                                         # in the east these are washed in ochre all over
+THIN = {'tall', 'boats'}                                                    # people walk through these: their walls are a hand thick
 DADO = {'quay': 3, 'market': 6, 'upper': 9, 'store': 0}                     # and these up to the height of a hand, from this floor
 ROOMS = [(17.15, 24.85, 2.15, 7.85, 3, 5.75), (17.15, 24.85, 2.15, 7.85, 6, 8.75), (15.15, 21.85, 17.15, 22.85, 0, 2.75)]
 STYLE = {
@@ -119,6 +125,11 @@ def holes(box, wall, u0, u1):
 # what is decided by hand, in place of the dice: (side, house, way) -> [(kind, along the wall, underside, width, height, more)]
 W = 'paint_blue'
 BY_HAND = {
+    **{(s, 'kiosk', w): v for s in (WEST, EAST) for w, v in {
+        'z+': [('closed', 27.8, 6.95, 0.95, 1.0, {'box': 1}), ('spout', 27.2, 8.28, 0, 0, {})], 'x-': [('door', 1.3, 6, 0.85, 2.0, {'paint': 'wood'})], 'x+': [('vent', 1.7, 7.9, 0.24, 0.2, {}), ('niche', 1.2, 7.15, 0.4, 0.52, {})], 'z-': [('slit', 27.8, 7.4, 0.45, 0.58, {})]}.items()},
+    **{(s, 'shed', w): v for s in (WEST, EAST) for w, v in {
+        'x-': [('door', -17.1, 12, 1.0, 2.05, {'paint': 'wood'}), ('lantern', -16.35, 14.1, 0, 0, {}), ('pots', -18.1, 12, 0, 0, {})], 'x+': [('slit', -16.4, 13.2, 0.45, 0.58, {}), ('closed', -17.7, 12.95, 0.72, 0.9, {}), ('vent', -16.3, 12.4, 0.24, 0.2, {})],
+        'z+': [('spout', 27.2, 14.16, 0, 0, {}), ('niche', 27.2, 13.1, 0.4, 0.52, {})], 'z-': [('pipe', 27.2, 12, 0, 2.1, {})]}.items()},
     (WEST, 'market', 'z+'): [('door', 4.35, 6, 1.0, 2.1, {'paint': 'wood'}), ('closed', 6.6, 6.95, 0.8, 1.15, {}), ('open', 9.3, 6.95, 0.8, 1.15, {}), ('door', 11.05, 6, 1.05, 2.15, {'paint': W, 'canopy': 1}),
                              ('niche', 12.2, 7.3, 0.4, 0.5, {}), ('lantern', 10.15, 8.2, 0, 0, {}), ('spout', 8.35, 8.86, 0, 0, {}), ('spout', 3.5, 8.86, 0, 0, {})],
     (EAST, 'market', 'z+'): [('arch', 4.75, 6, 1.7, 2.3, {'paint': 'paint_green'}), ('lantern', 6.2, 8.2, 0, 0, {}), ('lit', 7.5, 6.95, 0.85, 1.15, {'box': 1}), ('door', 9.75, 6, 1.0, 2.1, {'paint': 'paint_green'}), ('lit', 11.7, 6.95, 0.85, 1.15, {}),
@@ -127,8 +138,8 @@ BY_HAND = {
 
 
 def furnish(side, name, wall, u0, u1):
-    """Everything on one wall of one house."""
-    box = HOUSES[name]; st = STYLE[side]; r = random.Random(f'{side}{name}{wall[0]}'); top = box[5]; out, taken = [], []
+    """Everything on one wall of one house or bank."""
+    bank = name in BANKS; box = (BANKS if bank else HOUSES)[name]; st = STYLE[side]; r = random.Random(f'{side}{name}{wall[0]}'); top = box[5]; thin = name in THIN; out, taken = [], []
 
     def put(kind, u, y, w=0.0, h=0.0, **more):
         out.append({'kind': kind, 'side': side, 'house': name, 'wall': wall, 'u': u, 'y': y, 'w': w, 'h': h, 'paint': st['paint'], **more})
@@ -147,13 +158,31 @@ def furnish(side, name, wall, u0, u1):
         return out
     for a, b, lo, hi in runs(box, wall, u0, u1):
         a, b = max(a, u0 + 0.3), min(b, u1 - 0.3); flat = hi - lo < 0.1; doors = 0
+        if bank:                                                           # cellars, gun loops, drains
+            n = max(1, round((b - a) / 2.8))
+            for i in range(n) if flat and b - a > 1.2 else ():
+                u = a + (b - a) * (i + 0.5) / n + r.uniform(-0.25, 0.25) * (n > 1); kind = r.choices(('arch', 'slit', 'niche', 'vent', ''), (4 if name == 'mole' else 2, 1, 1.4, 1, 0.6))[0]
+                if kind:
+                    put(kind, u, hi + {'arch': 0, 'slit': 1.3, 'niche': 1.2, 'vent': 0.5}[kind], *{'arch': (1.3, 2.2), 'slit': (0.45, 0.58), 'niche': (0.4, 0.52), 'vent': (0.24, 0.2)}[kind], paint=r.choice(st['doors']))
+                if kind == 'arch' or r.random() < 0.25:
+                    put('lantern', u + r.choice((-1, 1)) * 1.1, hi + 2.2)
+                elif r.random() < 0.5:
+                    put('spout', u + 0.7, top - 0.35)
+            continue
+        if not flat and top - hi < 1.9:                                    # beside a stair: a lamp to see the steps by, and a slit where there is room
+            low = [u for u in (a + (b - a) * (q + 0.5) / 12 for q in range(12)) if floor(*point(wall, u, 0.2), top) < top - 2.4]; mid = [u for u in (a + (b - a) * (q + 0.5) / 12 for q in range(12)) if top - 2.6 > floor(*point(wall, u, 0.2), top) - 0.4]
+            if mid and box[4] < 12:
+                u = mid[len(mid) // 2]; put('lantern', u, floor(*point(wall, u, 0.2), top) + 2.2)
+            if len(low) > 2:
+                u = low[len(low) // 4]; put('slit', u, floor(*point(wall, u, 0.2), top) + 1.5, 0.45, 0.58)
+            continue
         if top - hi < 1.9 or b - a < 0.7:
             continue
         for j in range(max(1, round((top - hi) / 3))):
             y0 = hi + 3 * j; n = max(1, round((b - a) / 2.5)); ground = j == 0
             for i in r.sample(range(n), n):
                 u = a + (b - a) * (i + 0.5) / n + r.uniform(-0.2, 0.2) * (n > 1); wide = (b - a) / n
-                if ground and flat and wide > 1.5 and doors * 5 < b - a - 1 and r.random() < 0.85 and free(u, 1.3, y0, y0 + 2.2):
+                if ground and flat and not thin and wide > 1.5 and doors * 5 < b - a - 1 and r.random() < 0.85 and free(u, 1.3, y0, y0 + 2.2):
                     w, h = r.uniform(0.92, 1.1), r.uniform(2.05, 2.2); arch = r.random() < 0.28; doors += 1
                     put('arch' if arch else 'door', u, y0, w + 0.25 * arch, h + 0.15 * arch, paint=r.choice(st['doors']), light=r.random() < 0.3, canopy=r.random() < (0.5 if side == EAST else 0.25)); taken.append((u - w / 2 - 0.2, u + w / 2 + 0.2, y0, y0 + h + 0.3))
                     s = r.choice((-1, 1)); put('lantern', u + s * (w / 2 + 0.36), y0 + 2.2)
@@ -161,8 +190,8 @@ def furnish(side, name, wall, u0, u1):
                         put('pots', u - s * (w / 2 + 0.34), y0)
                     continue
                 odds = dict(st['low' if ground else 'high'])
-                if not flat:
-                    odds = {'slit': 2, 'closed': 1, 'lit': 1}
+                if not flat or thin:                                       # nobody looks out of a house whose rooms are there to be seen
+                    odds = {'niche': 1, 'closed': 1} if thin else {'slit': 2, 'closed': 1, 'lit': 1}
                 kind = r.choices(list(odds), list(odds.values()))[0]; w, h = r.choice((0.72, 0.8, 0.88)), r.choice((1.0, 1.1, 1.2))
                 if kind == 'slit':
                     w, h = 0.45, 0.58
@@ -194,7 +223,7 @@ def furnish(side, name, wall, u0, u1):
     return out
 
 
-ITEMS = [i for side in (WEST, EAST) for name, box in HOUSES.items() for wall, u0, u1 in walls(box) for i in furnish(side, name, wall, u0, u1)]
+ITEMS = [i for side in (WEST, EAST) for name, box in [*HOUSES.items(), *BANKS.items()] for wall, u0, u1 in walls(box[:6]) if len(box) == 6 or wall[0] == box[6] for i in furnish(side, name, wall, u0, u1)]
 
 
 def at(i, u=0.0, y=0.0, out=0.0):
@@ -220,15 +249,15 @@ def drips():
             for s in (-1, 1):
                 if r.random() < 0.75:
                     out.append((*at(i, s * i['w'] / 2, -0.05), ax, r.uniform(0.05, 0.12), r.uniform(0.4, 1.1), r.uniform(0.35, 0.8)))
-        elif i['kind'] == 'vent':
-            out.append((*at(i), ax, 0.1, 0.5, 0.6))
+        elif i['kind'] in ('vent', 'lantern'):
+            out.append((*at(i, 0, -0.1), ax, 0.07, 0.5, 0.5))
     return out
 
 
 if __name__ == '__main__':
     from collections import Counter
     print(len(ITEMS), Counter(i['kind'] for i in ITEMS))
-    for name, box in HOUSES.items():
-        for wall, u0, u1 in walls(box):
-            got = [f"{i['kind']}@{i['u']:.1f},{i['y']:.1f}" for i in ITEMS if i['side'] == EAST and i['house'] == name and i['wall'] == wall]
+    for name, box in [*HOUSES.items(), *BANKS.items()]:
+        for wall, u0, u1 in walls(box[:6]):
+            got = [f"{'W' if i['side'] < 0 else 'E'}{i['kind']}@{i['u']:.1f},{i['y']:.1f}" for i in ITEMS if i['house'] == name and i['wall'] == wall]
             print(name, wall, [tuple(round(v, 1) for v in q) for q in runs(box, wall, u0, u1)], got)
