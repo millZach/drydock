@@ -13,7 +13,7 @@ def line(k, a, b, sag=0.12, r=0.004):
     return at
 
 
-def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow=0.1, cols=34, rows=24, shape=None):
+def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow=0.1, cols=24, rows=14, shape=None):
     """Something pegged along a line from t0 to t1, hanging `drop` metres. shape(u, v): pulls the sides in, for a shirt or a towel."""
     r = k.rng; o = V(out).normalized(); grid, ph, ph2 = [], r.uniform(0, 6), r.uniform(0, 6)
     for j in range(rows + 1):
@@ -36,7 +36,7 @@ def shirt(v):
 
 def awning(k, w, out=1.5, fall=0.5, mat='canvas', valance=0.2):
     """Canvas on an iron frame, its upper edge on the wall at y = 0, z = 0, centred on x = 0."""
-    n, m = 40, 10; grid = []
+    n, m = 4 * max(4, round(w / 0.26)), 7; grid = []
     ribs = max(2, round(w / 0.9))
     for j in range(m + 1):
         v = j / m; grid.append([V((-w / 2 + w * i / n, -fall * v - 0.035 * abs(math.sin(i / n * ribs * math.pi)) * math.sin(v * math.pi) ** 0.7, out * v)) for i in range(n + 1)])
