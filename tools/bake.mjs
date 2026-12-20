@@ -3,7 +3,10 @@
 // The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. Two choices of taste, 0 to 1,
 // for white walls under a coloured sun: baked.even, how far red, green and blue must agree about where the light comes from, and
 // baked.grey, how much of its own colour a thing keeps from the light it passes on (else a roof of tiles turns the wall next to it pink).
-// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them. Zero for none.
+// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them. Zero for none. baked.sky: [how much brighter the sky's light
+// is than the picture of it, how much of its colour the light loses]. baked.near: a point with walls on most sides nearer than this, a window's recess, counts
+// as inside them, or its dark spreads over the wall around. baked.step: metres between points. baked.round: [of brightness, of direction], coarser numbers for a
+// smaller download.
 // Rays leave every grid point once; what they hit is kept, then light is passed round four times.
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -14,7 +17,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0, lamps: LAMPS = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
+const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0, lamps: LAMPS = 0, near: NEAR = 0, sky: [SKY, PALE] = [1, 0], round: [FINE, TURN] = [1, 1] } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -56,15 +59,15 @@ function glowing([pos, mat]) {
     const s = n.length(); l.area += s; at.forEach((v, k) => { l.at[k] += v * s; }); l.n[0] += n.x; l.n[1] += n.y; l.n[2] += n.z;
   }
   return out.map((l) => {
-    const m = all[l.mat], flat = Math.min(1, Math.hypot(...l.n) / l.area), size = Math.min(0.06, l.area / 4) * m.glow * LAMPS; c.set(m.tint);
-    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => v * size) };
+    const m = all[l.mat], flat = Math.min(1, Math.hypot(...l.n) / l.area), size = Math.min(flat > 0.5 ? 0.06 : 0.2, l.area / 4) * m.glow * LAMPS; c.set(m.tint); const even = 0.3 * c.r + 0.5 * c.g + 0.2 * c.b;
+    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => (v + (even - v) * GREY) * size) };
   });
 }
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
 
 if (isMainThread) {
-  const rays = arg('rays', 96), step = arg('step', 0.5), threads = arg('threads', Math.max(2, Math.min(10, os.cpus().length >> 1))), t0 = Date.now();
+  const rays = arg('rays', 96), step = arg('step', TABLE.baked.step ?? 0.5), threads = arg('threads', Math.max(2, Math.min(10, os.cpus().length >> 1))), t0 = Date.now();
   const res = SPAN.map((s) => Math.round(s / step) + 1), count = res[0] * res[1] * res[2];
   const [pos, mat] = load(TABLE.models);
   const position = shared(Float32Array, pos.length); position.set(pos);
@@ -104,7 +107,8 @@ if (isMainThread) {
     if (d.y <= 0.004) { for (let k = 0; k < 3; k++) out[k] = sky.horizon[k] * L.sky * 0.45; return; }
     let u = Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5 + sky.turn; u -= Math.floor(u);
     const x = Math.min(127, Math.floor(u * 128)), y = Math.min(31, Math.floor((0.5 - Math.asin(Math.min(1, d.y)) / Math.PI) * 64));
-    for (let k = 0; k < 3; k++) out[k] = sky.small[(y * 128 + x) * 3 + k] * L.sky;
+    const o = (y * 128 + x) * 3, s = sky.small, even = 0.3 * s[o] + 0.5 * s[o + 1] + 0.2 * s[o + 2];
+    for (let k = 0; k < 3; k++) out[k] = (s[o + k] + (even - s[o + k]) * PALE) * L.sky * SKY;
   };
   const normal = (t) => {
     a.fromArray(position, index[t * 3] * 3); b.fromArray(position, index[t * 3 + 1] * 3); c.fromArray(position, index[t * 3 + 2] * 3);
@@ -131,19 +135,19 @@ if (isMainThread) {
     for (let ix = 0; ix < res[0]; ix++) {
       const p = base + ix, x = MIN[0] + ix * step;
       if (job === 'trace') {
-        let back = 0;
+        let back = 0, close = 0;
         for (let i = 0; i < rays; i++) {
           ray.origin.set(x, y, z); dir(i, p, ray.direction);
           const h = bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400), o = p * rays + i;
           if (!h) { tri[o] = -1; continue; }
-          normal(h.faceIndex);
+          normal(h.faceIndex); if (h.distance < NEAR) close++;
           if (n.dot(ray.direction) > 0) { if (THIN[kind[h.faceIndex]]) n.negate(); else { back++; tri[o] = -2; dist[o] = h.distance; continue; } }
           // the sign of the distance remembers whether the sun shines there
           let lit = n.dot(SUN) > 0;
           if (lit) { ray.origin.addScaledVector(ray.direction, h.distance - 0.004).addScaledVector(n, 0.01); ray.direction.copy(SUN); lit = !bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400); }
           tri[o] = h.faceIndex; dist[o] = lit ? h.distance : -h.distance;
         }
-        bad[p] = back > rays * 0.2 ? 1 : 0;
+        bad[p] = back > rays * 0.2 || close > rays * 0.55 ? 1 : 0;
         for (const l of bad[p] ? [] : lamps) {
           const d = ray.direction.set(l.at[0] - x, l.at[1] - y, l.at[2] - z), r = d.length(); if (r > 12) continue;
           d.divideScalar(Math.max(r, 1e-6)); const face = l.way ? Math.max(0, -(d.x * l.way[0] + d.y * l.way[1] + d.z * l.way[2])) : 1; if (face <= 0) continue;
@@ -209,8 +213,8 @@ function write(G, res, step) {
   let max = 0; for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) max = Math.max(max, G[i * 16 + c * 4 + 3]);
   for (let c = 0; c < 4; c++) for (let i = 0; i < count; i++) {
     const o = i * 16 + c * 4, m = G[o + 3];
-    mean[c * count + i] = Math.round(Math.sqrt(m / (c < 3 ? max : 1)) * 65535);
-    for (let k = 0; k < 3; k++) dir[(c * count + i) * 3 + k] = m > 1e-6 ? Math.round(Math.max(-1, Math.min(1, G[o + k] / m)) * 127) : 0;
+    mean[c * count + i] = Math.round(Math.sqrt(m / (c < 3 ? max : 1)) * 65535 / FINE) * FINE;
+    for (let k = 0; k < 3; k++) dir[(c * count + i) * 3 + k] = m > 1e-6 ? Math.round(Math.max(-1, Math.min(1, G[o + k] / m)) * 127 / TURN) * TURN : 0;
   }
   let head = JSON.stringify({ min: MIN, res, step, max }); while ((head.length + 4) % 4) head += ' ';
   const out = Buffer.concat([Buffer.from(new Uint32Array([head.length]).buffer), Buffer.from(head), Buffer.from(mean.buffer), Buffer.from(dir.buffer)]);

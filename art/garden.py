@@ -19,18 +19,18 @@ class Green:
         """flip: it is drawn for x > 0 and stands in the west."""
         self.name, self.r, self.rows, self.flip = name, np.random.default_rng(seed), [], flip
 
-    def leaves(self, p, along, face, size, wide, mat, body=None, fold=0.42, grime=0.2):
+    def leaves(self, p, along, face, size, wide, mat, body=None, grime=0.2):
         """One leaf per row: its stem at p, its tip toward `along`, its upper side toward `face`. body: which way the bush as a whole faces there."""
         n = len(p)
         if not n:
             return
-        a = unit(along); f = unit(face - a * (face * a).sum(1, keepdims=True)); s = np.cross(a, f); L = np.broadcast_to(size, n)[:, None]; W = L * wide * 0.5
+        a = unit(along); f = unit(face - a * (face * a).sum(1, keepdims=True)); s = np.cross(a, f); L = np.broadcast_to(size, n)[:, None]; W = L * wide * 0.5; fold, curl = self.r.uniform(0.2, 0.75, (n, 1)), self.r.uniform(0.0, 0.34, (n, 1))
         mid = p + a * L * 0.42 + f * W * fold
-        v = np.stack([p, mid + s * W, p + a * L - f * L * 0.08, mid - s * W], 1)                 # stem, right, tip, left
+        v = np.stack([p, mid + s * W, p + a * L * (1 - curl * 0.3) - f * L * curl, mid - s * W], 1)                 # stem, right, tip, left
         fr, fl = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), np.cross(v[:, 2] - v[:, 0], v[:, 3] - v[:, 0])
         no = np.stack([unit(fr + fl), unit(fr), unit(fr + fl), unit(fl)], 1); no *= np.sign((no * f[:, None]).sum(2, keepdims=True) + 1e-9)
         if body is not None:
-            no = unit(no * 0.55 + unit(body)[:, None] * 0.6)
+            no = unit(no * 0.5 + unit(body)[:, None] * 0.75)
         swap = ((fr + fl) * f).sum(1) < 0
         self.rows.append((v, no, swap, mat, np.broadcast_to(grime, n)))
 
@@ -50,7 +50,7 @@ class Green:
         return ob
 
 
-def bush(g, blobs, count, size=(0.03, 0.054), flower=0.52, mats=('bract', 'bract_pale', 'leaf', 'leaf_dry'), behind=None, droop=0.35, wide=0.72):
+def bush(g, blobs, count, size=(0.026, 0.05), flower=0.52, mats=('bract', 'bract_pale', 'leaf', 'leaf_dry'), behind=None, droop=0.35, wide=0.72):
     """Leaves over a heap of blobs (x, y, z, rx, ry, rz). flower: how much of the outside is in bloom. behind(p): where leaves may not be."""
     r = g.r; b = np.array(blobs, float); area = (b[:, 3] * b[:, 4] + b[:, 4] * b[:, 5] + b[:, 3] * b[:, 5]); pick = r.choice(len(b), int(count * 1.9), p=area / area.sum())
     d = unit(r.normal(size=(len(pick), 3))); d[:, 1] += 0.15; d = unit(d); c, rad = b[pick, :3], b[pick, 3:]
@@ -68,7 +68,7 @@ def bush(g, blobs, count, size=(0.03, 0.054), flower=0.52, mats=('bract', 'bract
         g.leaves(p[at], along[at], face[at], L[at] * (1 if w == wide else 1.25), w, m, out[at], grime=0.1 + 0.7 * (1 - depth[at]))
 
 
-def shoot(g, path, every=0.03, size=0.055, flower=0.4, mats=('bract', 'leaf')):
+def shoot(g, path, every=0.026, size=0.045, flower=0.4, mats=('bract', 'leaf')):
     """Leaves along a hanging or climbing twig (points)."""
     q = np.array(path, float); seg = np.linalg.norm(np.diff(q, axis=0), axis=1); s = np.concatenate([[0], np.cumsum(seg)]); n = max(2, int(s[-1] / every)); t = np.linspace(0, s[-1], n)
     p = np.stack([np.interp(t, s, q[:, i]) for i in range(3)], 1); d = unit(np.gradient(p, axis=0)); r = g.r
@@ -83,9 +83,10 @@ def vine(k, points, r0=0.028, r1=0.006, mat='wood'):
     p = [V(q) for q in points]; out = []
     for i in range(len(p) - 1):                                            # Catmull-Rom
         a, b, c, d = p[max(i - 1, 0)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
-        for j in range(6):
-            t = j / 6; out.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) + V([k.rng.gauss(0, 0.004) for _ in range(3)]))
-    out.append(p[-1]); seg, pts, faces, u = 7, [], [], None
+        n = 6 if r0 > 0.015 else 2
+        for j in range(n):
+            t = j / n; out.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) + V([k.rng.gauss(0, 0.004) for _ in range(3)]))
+    out.append(p[-1]); seg, pts, faces, u = 7 if r0 > 0.015 else 4, [], [], None
     for i, q in enumerate(out):
         d = (out[min(i + 1, len(out) - 1)] - out[max(i - 1, 0)]).normalized(); u = frame(d)[0] if u is None else (u - d * u.dot(d)).normalized(); w = d.cross(u); rad = r0 + (r1 - r0) * (i / (len(out) - 1)) ** 0.7
         pts += [q + (u * math.cos(a) + w * math.sin(a)) * rad * k.rng.uniform(0.85, 1.15) for a in [2 * math.pi * j / seg for j in range(seg)]]
@@ -106,9 +107,21 @@ def pot(k, r=0.2, h=0.36, kind='rim', mat='clay'):
     return prof[-1][1]
 
 
-def tree(k, g, x, y, z, high=2.3, spread=1.15, leaves=7000, kind='olive'):
-    """A small old tree that stands at (x, y, z) and begins to branch at `high`, over people's heads. Its trunk is in the collision."""
-    r = k.rng; t = high * 0.62; k.grime = 0.6; vine(k, [(x, y - 0.1, z), (x + 0.03, y + t * 0.35, z - 0.02), (x - 0.03, y + t * 0.7, z + 0.02), (x, y + t, z)], 0.12, 0.085, 'wood'); blobs = []
+def trough(k, w, h=0.26, d=0.145, mat='clay'):
+    """A long narrow pot that stands along a wall (z = 0), shallow enough that nobody walks into it."""
+    k.grime = k.rng.uniform(0.2, 0.7); k.box((-w / 2, 0, 0.004), (w / 2, h, d), mat, 0.012); k.box((-w / 2 - 0.012, h - 0.045, 0.002), (w / 2 + 0.012, h + 0.004, d + 0.008), mat, 0.01); k.grime = 0.9; k.box((-w / 2 + 0.02, h - 0.02, 0.02), (w / 2 - 0.02, h + 0.008, d - 0.015), 'earth', 0)
+
+
+def hung(k, r=0.085, h=0.15, mat='clay'):
+    """A pot in an iron ring on a wall: the wall's face at z = 0, the foot of the pot at y = 0."""
+    with k.at(0, 0, r + 0.02):
+        pot(k, r, h, 'rim', mat)
+    k.grime = 0.5; y = h * 0.72; k.tube([(math.sin(t * math.pi / 6) * r * 0.98, y, r + 0.02 + math.cos(t * math.pi / 6) * r * 0.98) for t in range(13)], 0.005, 'iron', 4, caps=False); k.box((-0.012, y - 0.03, 0), (0.012, y + 0.05, 0.02), 'iron', 0)
+
+
+def tree(k, g, x, y, z, high=2.3, spread=1.15, leaves=7000, kind='olive', stem=1.59):
+    """A small old tree that stands at (x, y, z) and branches above `stem`, over people's heads. Its trunk is in the collision."""
+    r = k.rng; t = stem; k.grime = 0.6; vine(k, [(x, y - 0.1, z), (x + 0.004, y + t * 0.35, z - 0.004), (x - 0.004, y + t * 0.7, z + 0.004), (x, y + t, z)], 0.135, 0.115, 'wood'); blobs = []
     for i in range(5):
         a = i * 2 * math.pi / 5 + r.uniform(-0.3, 0.3); e = spread * r.uniform(0.5, 0.72); p = (x + math.cos(a) * e, y + high + r.uniform(0.15, 0.6), z + math.sin(a) * e)
         vine(k, [(x, y + t - 0.05, z), (x + math.cos(a) * e * 0.4, y + t + (p[1] - y - t) * 0.55, z + math.sin(a) * e * 0.4), p], 0.055, 0.014, 'wood'); q = spread * r.uniform(0.42, 0.56); blobs.append((*p, q, q * 0.72, q))
@@ -129,4 +142,4 @@ def V3(*p):
 def bed(g, x0, x1, z0, z1, y, count, size=0.2, flower=0.35, mats=('bract_pale', 'bract_pale', 'leaf_dry', 'leaf')):
     """Low herbs in tufts over a strip of earth."""
     r = g.r; n = max(1, int((x1 - x0) * (z1 - z0) / (size * size * 1.6))); p = np.stack([r.uniform(x0 + size, x1 - size, n), np.full(n, y + size * 0.7), r.uniform(z0 + size, z1 - size, n)], 1); s = r.uniform(0.7, 1.25, n) * size
-    bush(g, [(*q, e, e * 0.95, e) for q, e in zip(p, s)], count, size=(0.045, 0.1), flower=flower, mats=mats, droop=-0.5, wide=0.4)
+    bush(g, [(*q, e, e * 0.95, e) for q, e in zip(p, s)], count, size=(0.04, 0.085), flower=flower, mats=mats, droop=-0.5, wide=0.4)

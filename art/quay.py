@@ -18,7 +18,7 @@ def boat(k, l=5.6, w=2.0, h=0.95, hull='paint_white', band='paint_blue', inside=
         for j in range(m - 1):                                             # strakes, each lapping the one below
             k.grime = r.uniform(0.2, 0.6); mat = band if j == m - 2 else hull if j > 1 else 'paint_blue'; lap = 0.008
             outer = [[(X(t, j / (m - 1)), q[j][1], s * (q[j][0] + lap)), (X(t, (j + 1) / (m - 1)), q[j + 1][1], s * q[j + 1][0])] for t, q in zip(ts, rows)]
-            pts = [p for pair in outer for p in pair]; f = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1)[::-s] for i in range(n)]
+            pts = [p for pair in outer for p in pair]; f = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1)[::s] for i in range(n)]
             k.piece(pts, f, mat, 0.12)
             inner = [(x, y + 0.012, z - s * 0.026) for x, y, z in pts]; k.grime = 0.5
             k.piece(inner, [q[::-1] for q in f], inside, 0.1)
@@ -71,18 +71,18 @@ def blocks(k, x0, x1, y0, y1, z, course=0.45, mat='stone', skip=()):
             x += L
 
 
-def net(k, at, cols, rows, mat, width=0.006, seg=9):
-    """A fishing net hung or heaped over something. at(u, v): the surface it lies on. Strands only, in diamonds."""
-    for s in (-1, 1):
-        for i in range(-rows, cols + 1) if s > 0 else range(0, cols + rows + 1):
-            pts = [(u, v) for v in [j / seg for j in range(seg + 1)] for u in [(i + s * v * rows) / cols] if 0 <= u <= 1]
-            if len(pts) > 1:
-                p = [V(at(*q)) for q in pts]; d = (p[-1] - p[0]).normalized(); o = V((0, 0, 1)) if abs(d.y) > 0.3 or abs(d.x) > 0.6 else V((1, 0, 0)); w = d.cross(o).normalized() * width
-                k.sheet([[q - w for q in p], [q + w for q in p]], mat)
-    for v, n in ((0.0, 1), (1.0, 1)):                                      # the lines it is tied to, with corks on the lower one
-        p = [V(at(i / 12, v)) for i in range(13)]; k.tube(p, 0.009, 'linen', 4, caps=False)
-        for q in p[1::2] if v else ():
-            k.lathe(q - V((0.035, 0, 0)), (1, 0, 0), [(0, 0), (0.03, 0.008), (0.036, 0.035), (0.03, 0.062), (0, 0.07)], 'citrus', 8, caps=False)
+def heap(k, r=0.55, h=0.26, mat='wood', strands=34):
+    """A fishing net thrown down in a heap: a dark lump with line upon line over it, its edge rope and a few corks."""
+    g = k.rng; ph = [g.uniform(0, 6) for _ in range(4)]; reach = lambda a: r * (1 + 0.16 * math.sin(a * 2 + ph[0]) + 0.1 * math.sin(a * 3 + ph[1]))
+    up = lambda q, a: h * (1 - q ** 2.2) * (1 + 0.22 * math.sin(a * 2 + ph[2]) * q + 0.14 * math.sin(q * 9 + a * 3 + ph[3]) * (q < 0.95)); P = lambda q, a, e=0.0: V((math.cos(a) * q * reach(a), max(0.004, up(q, a)) + e, math.sin(a) * q * reach(a)))
+    n, m = 18, 5; pts = [P(0, 0, -0.012)] + [P((j + 1) / m * 0.97, 2 * math.pi * i / n, -0.012) for j in range(m) for i in range(n)]; at = lambda i, j: 1 + j * n + i % n; k.grime = 0.8
+    k.piece(pts, [(0, at(i + 1, 0), at(i, 0)) for i in range(n)] + [(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)) for j in range(m - 1) for i in range(n)], mat)
+    for i in range(strands):                                               # every line wanders over the heap and back
+        a, da, q0, dq, w = g.uniform(0, 6.3), g.uniform(1.2, 3.4) * g.choice((-1, 1)), g.uniform(0.15, 0.8), g.uniform(0.15, 0.5), g.uniform(1.5, 4); k.grime = g.uniform(0.1, 0.7)
+        k.tube([P(min(1.0, abs(q0 + dq * math.sin(t * w + i))), a + da * t, 0.004 + 0.008 * g.random()) for t in [j / 13 for j in range(14)]], 0.0055, mat if i % 4 else 'leaf_dry', 3, caps=False)
+    k.grime = 0.4; k.tube([P(0.93 + 0.07 * math.sin(t * 1.7), t * 0.55 + ph[0], 0.012) for t in range(9)], 0.011, 'linen', 5)
+    for i in range(5):
+        p = P(0.95, i * 1.1 + ph[0], 0.03); d = V((-math.sin(i * 1.1 + ph[0]), 0.1, math.cos(i * 1.1 + ph[0]))); k.lathe(p - d * 0.035, d, [(0, 0), (0.03, 0.008), (0.036, 0.035), (0.03, 0.062), (0, 0.07)], 'citrus', 8, caps=False)
 
 
 def creel(k, l=0.62, w=0.4, h=0.34):
@@ -100,6 +100,16 @@ def creel(k, l=0.62, w=0.4, h=0.34):
     for e in (-1, 1):
         for i in range(4):
             z = -w / 2 + w * (i + 0.5) / 4; k.tube([(e * l / 2, 0.01, z), (e * l / 2, h * math.sin(math.acos(max(-1, min(1, 2 * z / w)))) ** 0.8, z)], 0.0035, 'linen_blue', 4, caps=False)
+
+
+def floats(k, n=5, mats=('citrus', 'paint_white')):
+    """Floats and a coil of line on a peg in a wall, over people's heads. The wall's face is at z = 0, the peg at y = 0."""
+    g = k.rng; k.grime = 0.4; k.cyl((0, 0, -0.03), (0, 0.02, 0.13), 0.014, 'wood', seg=7)
+    for i in range(n):
+        x, y, r = g.uniform(-0.2, 0.2), -0.2 - 0.12 * i + g.uniform(-0.03, 0.03), g.uniform(0.07, 0.1); k.grime = g.uniform(0.2, 0.7); k.tube([(0, 0.0, 0.1), (x * 0.5, y * 0.5, 0.1), (x, y + r, 0.1)], 0.005, 'linen', 4, caps=False)
+        k.lathe((x, y + r * 1.15, 0.1), (g.uniform(-0.2, 0.2), -1, 0), [(r * math.sin(a), r * 1.15 * (1 - math.cos(a))) for a in [math.pi * j / 8 for j in range(9)]], mats[i % len(mats)], 12, caps=False)
+    for i in range(4):
+        a = 0.13 + 0.012 * i; k.grime = g.uniform(0.2, 0.7); k.tube([(math.sin(t * math.pi / 8) * a, -a * 1.5 + math.cos(t * math.pi / 8) * a * 1.5, 0.06 + 0.012 * i) for t in range(17)], 0.009, 'linen', 5, caps=False)
 
 
 def buoy(k, r=0.15, mat='citrus'):

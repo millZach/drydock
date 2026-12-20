@@ -98,7 +98,7 @@ def door(k, w, h, mat='paint_blue', deep=DEEP, light=False, step=True):
     hx = w / 2 - f - 0.07
     k.box((hx - 0.03, top * 0.44, z + 0.008), (hx + 0.03, top * 0.44 + 0.2, z + 0.02), 'iron', 0.003)
     ring = [(hx + math.sin(t * math.pi / 6) * 0.045, top * 0.44 + 0.1 - 0.045 + math.cos(t * math.pi / 6) * 0.045, z + 0.034) for t in range(13)]
-    k.tube(ring, 0.006, 'iron', 7, caps=False)
+    k.tube(ring, 0.006, 'iron', 5, caps=False)
     if step:
         k.grime = 0.5; k.box((-w / 2 - 0.06, -0.06, z - 0.06), (w / 2 + 0.06, 0.022, 0.03), 'stone', 0.014)
 
@@ -132,9 +132,9 @@ def trim(k, w, h, mat='lime_edge', t=0.1, out=0.016, sill=0.0):
     k.box((-w / 2, h - 0.004, -0.05), (w / 2, h + t, out), mat, 0.01); k.grime = was
 
 
-def archdoor(k, w, h, mat='paint_blue', deep=DEEP, stone='stone'):
+def archdoor(k, w, h, mat='paint_blue', deep=DEEP, stone='stone', grime=0.45):
     """Two plank leaves under a round head, shut, in a frame of cut stone."""
-    z = -deep; k.grime = 0.45; bow(k, w, h, 0.17, -0.06, 0.02, stone, gaps=9)
+    z = -deep; k.grime = 0.45; bow(k, w, h, 0.17, -0.06, 0.02, stone, gaps=9); k.grime = grime
     k.box((-w / 2 - 0.05, 0, z - 0.12), (w / 2 + 0.05, h + 0.05, z - 0.06), 'wood_dark', 0)
     for s in (-1, 1):
         a, b = sorted((s * 0.006, s * (w / 2 + 0.03))); planks(k, a, b, 0.02, h + 0.02, z - 0.06, z - 0.01, mat, 4, gap=0.005)
@@ -166,7 +166,7 @@ def leaf(k, w, h, mat):
     planks(k, 0, w, 0, h, 0, 0.04, mat, max(3, round(w / 0.17)), gap=0.005)
     for y in (0.18, h * 0.5, h - 0.3):
         k.box((0.03, y, 0.038), (w - 0.03, y + 0.11, 0.06), mat, 0.006); k.box((-0.012, y + 0.04, 0.06), (w * 0.6, y + 0.07, 0.065), 'iron', 0.0015)
-    k.box((w - 0.1, h * 0.46, 0.04), (w - 0.06, h * 0.46 + 0.17, 0.052), 'iron', 0.003); k.lathe((w - 0.08, h * 0.46 + 0.12, 0.052), (0, 0, 1), [(0.02, 0), (0.008, 0.01), (0.009, 0.03), (0.022, 0.04), (0.018, 0.06), (0, 0.064)], 'iron', 10, caps=False)
+    k.box((w - 0.1, h * 0.46, 0.04), (w - 0.06, h * 0.46 + 0.17, 0.052), 'iron', 0.003); k.lathe((w - 0.08, h * 0.46 + 0.12, 0.052), (0, 0, 1), [(0.02, 0), (0.008, 0.006), (0.009, 0.014), (0.02, 0.02), (0.016, 0.03), (0, 0.032)], 'iron', 10, caps=False)
 
 
 def opened(k, w, h, mat, tall, leaves=True, deep=0.3):
@@ -197,23 +197,21 @@ def pipe(k, h, r=0.034):
         y = 0.35 + (h - 0.6) * i / (n - 1); k.lathe((0, y, 0.07), (0, 1, 0), [(r + 0.001, 0), (r + 0.007, 0.003), (r + 0.007, 0.025), (r + 0.001, 0.028)], 'iron', 10, caps=False); k.box((-0.012, y, 0), (0.012, y + 0.028, 0.05), 'iron', 0.002)
 
 
-def hanging(k, drop=0.5, r=0.2):
-    """An enamelled shade on a cord, from the ceiling at y = 0."""
-    k.grime = 0.3; k.tube([(0, 0, 0), (0, -drop, 0)], 0.005, 'iron', 5); k.lathe((0, 0, 0), (0, -1, 0), [(0, 0), (0.04, 0), (0.035, 0.02), (0.01, 0.03)], 'iron', 10, caps=False)
-    prof = [(0.02, 0), (0.035, 0.01), (0.04, 0.05), (r * 0.55, 0.08), (r, 0.16), (r, 0.168)]
-    k.lathe((0, -drop, 0), (0, -1, 0), prof, 'paint_green', 20, caps=False); k.lathe((0, -drop - 0.003, 0), (0, -1, 0), [(a * 0.97, b) for a, b in prof][::-1], 'paint_white', 20, caps=False)
-    k.lathe((0, -drop - 0.06, 0), (0, -1, 0), [(0.02, 0), (0.055, 0.03), (0.075, 0.075), (0.055, 0.12), (0, 0.14)], 'lamp', 12, caps=False)
+def globe(k, drop=0.16, r=0.15):
+    """A ball of milky glass on a short rod, from the ceiling at y = 0: enough light to see who stands in the corner."""
+    k.grime = 0.3; k.tube([(0, 0, 0), (0, -drop, 0)], 0.008, 'iron', 6); k.lathe((0, 0, 0), (0, -1, 0), [(0, 0), (0.06, 0), (0.055, 0.02), (0.012, 0.035)], 'iron', 12, caps=False); k.lathe((0, -drop + 0.03, 0), (0, -1, 0), [(0.012, 0), (0.07, 0.012), (0.075, 0.045), (0.06, 0.05)], 'iron', 12, caps=False)
+    k.lathe((0, -drop - 0.01, 0), (0, -1, 0), [(r * math.sin(a), r * (1 - math.cos(a))) for a in [0.4 + (math.pi - 0.4) * i / 9 for i in range(10)]], 'lamp', 18, caps=False)
 
 
 def bulbs(k, a, b, n=9, sag=0.35):
     """A string of small lamps between two hooks."""
     a, b = V(a), V(b); at = lambda t: a.lerp(b, t) - V((0, sag * 4 * t * (1 - t), 0)); k.grime = 0.4
-    k.tube([at(i / 20) for i in range(21)], 0.006, 'iron', 5)
+    k.tube([at(i / 20) for i in range(21)], 0.0045, 'iron', 4)
     for i in range(n):
         p = at((i + 0.5) / n); k.lathe(p, (0, -1, 0), [(0.012, 0), (0.016, 0.01), (0.016, 0.045), (0.01, 0.05)], 'iron', 7, caps=False); k.lathe(p - V((0, 0.045, 0)), (0, -1, 0), [(0.01, 0), (0.028, 0.022), (0.034, 0.045), (0.024, 0.07), (0, 0.08)], 'lamp', 8, caps=False)
 
 
-def cable(k, a, b, sag=0.3, r=0.007):
+def cable(k, a, b, sag=0.3, r=0.0055):
     a, b = V(a), V(b); k.tube([a.lerp(b, i / 12) - V((0, sag * 4 * (i / 12) * (1 - i / 12), 0)) for i in range(13)], r, 'iron', 4)
     for p in (a, b):
         k.lathe(p, (0, 1, 0), [(0.0, -0.03), (0.02, -0.02), (0.025, 0.0), (0.02, 0.02), (0, 0.03)], 'paint_white', 8, caps=False)
@@ -226,15 +224,32 @@ def aerial(k, h=1.7):
         x = -0.42 + i * 0.15; e = 0.34 - i * 0.03; k.tube([(x, h - 0.12, -e), (x, h - 0.12, e)], 0.004, 'iron', 4)
 
 
-def chimney(k, w=0.8, h=1.5):
-    """The head of a plastered chimney that stands on y = 0: soot holes and a small tiled hat."""
-    k.grime = 0.6
-    for s in (-1, 1):
-        for q in (-0.17, 0.17):
-            k.box((q - 0.09, h - 0.42, s * (w / 2 - 0.02)), (q + 0.09, h - 0.2, s * (w / 2 + 0.004)), 'glass', 0); k.box((s * (w / 2 - 0.02), h - 0.42, q - 0.09), (s * (w / 2 + 0.004), h - 0.2, q + 0.09), 'glass', 0)
-    k.box((-w / 2 - 0.06, h - 0.07, -w / 2 - 0.06), (w / 2 + 0.06, h + 0.0, w / 2 + 0.06), 'lime_old', 0.025)
-    for s in (-1, 1):
-        k.prism([(-w / 2 - 0.02, 0), (w / 2 + 0.02, 0), (w / 2 + 0.02, 0.03), (-w / 2 - 0.02, 0.03)], (0, h + 0.17, s * 0.0), (0, h + 0.0, s * (w / 2 + 0.04)), 'clay', up=(0, 1, 0), bevel=0.006)
+def chimney(k, w=0.8, h=1.5, kind=0):
+    """The head of a plastered chimney that stands on y = 0. kind: slots under a small tiled hat, clay pots, little triangles, or a lid on stubs."""
+    k.grime = 0.6; e = w / 2; sides = [(0, 0), (math.pi / 2, 0), (math.pi, 0), (-math.pi / 2, 0)]
+
+    def dark(outline):                                                     # a hole seen from outside: soot, a finger deep
+        k.prism(outline, (0, 0, e - 0.02), (0, 0, e + 0.003), 'iron', up=(0, 1, 0))
+    for ry, _ in sides:
+        with k.at(0, 0, 0, ry=ry):
+            if kind == 0:
+                for q in (-0.18, -0.06, 0.06, 0.18):
+                    dark([(q - 0.024, h - 0.36), (q + 0.024, h - 0.36), (q + 0.024, h - 0.17), (q - 0.024, h - 0.17)])
+            elif kind == 2:
+                for row, n in ((0, 3), (1, 2)):
+                    for i in range(n):
+                        q = (i - (n - 1) / 2) * 0.17; dark([(q - 0.05, h - 0.42 + row * 0.13), (q + 0.05, h - 0.42 + row * 0.13), (q, h - 0.33 + row * 0.13)])
+            elif kind == 3:
+                dark([(-e + 0.06, h - 0.24), (e - 0.06, h - 0.24), (e - 0.06, h - 0.13), (-e + 0.06, h - 0.13)])
+                for q in (-e + 0.04, -0.12, 0.12, e - 0.04):
+                    k.box((q - 0.045, h - 0.25, e - 0.02), (q + 0.045, h - 0.12, e + 0.012), 'lime_old', 0.008)
+    k.box((-e - 0.05, h - 0.07, -e - 0.05), (e + 0.05, h, e + 0.05), 'lime_old' if kind != 3 else 'stone', 0.022)
+    if kind == 0:
+        for s in (-1, 1):
+            k.prism([(-e - 0.02, 0), (e + 0.02, 0), (e + 0.02, 0.03), (-e - 0.02, 0.03)], (0, h + 0.17, 0.0), (0, h, s * (e + 0.04)), 'clay', up=(0, 1, 0), bevel=0.006)
+    elif kind == 1:
+        for q in (-0.18, 0.18):
+            k.grime = k.rng.uniform(0.3, 0.7); k.lathe((q, h - 0.01, 0.02 * q), (0, 1, 0), [(0.13, 0), (0.12, 0.05), (0.095, 0.09), (0.085, 0.3), (0.105, 0.33), (0.1, 0.36), (0.075, 0.36), (0.07, 0.1)], 'clay', 14, caps=False); k.lathe((q, h + 0.2, 0.02 * q), (0, 1, 0), [(0.08, 0), (0, 0.001)], 'iron', 10, caps=False)
 
 
 def railing(k, a, b, h=0.95, gap=0.115):

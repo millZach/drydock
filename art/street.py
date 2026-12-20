@@ -51,7 +51,7 @@ def rounded(rng, poly, joint, step=0.07, cut=0.05):
         a, b, d = inner[i - 1], inner[i], inner[(i + 1) % n]; la, ld = np.linalg.norm(a - b), np.linalg.norm(d - b); e = min(cut * rng.uniform(0.5, 1.5), la * 0.4, ld * 0.4)
         if min(la, ld) < 1e-4:
             continue
-        p, q = b + (a - b) / la * e, b + (d - b) / ld * e; out += [p, (p + q + b * 1.2) / 3.2, q]
+        p, q = b + (a - b) / la * e, b + (d - b) / ld * e; out += [p, (p + q + b * 1.2) / 3.2, q] if cut > 0.04 else [p, q]
     pts = []
     for a, b in zip(out, out[1:] + out[:1]):
         m = max(1, round(np.linalg.norm(b - a) / step))
@@ -119,6 +119,27 @@ def coping(k, a, b, y, way, wide=0.36, thick=0.13, mats=('flag', 'stone')):
     for i in range(n):
         p, q = a + d * (L * i / n + 0.006), a + d * (L * (i + 1) / n - 0.006); lo, hi = np.minimum(p, q), np.maximum(p, q); c = np.stack([lo, hi, lo - w * wide, hi - w * wide, lo + w * 0.035, hi + w * 0.035]); k.grime = k.rng.uniform(0.2, 0.7)
         k.box((c[:, 0].min(), y - thick, c[:, 1].min()), (c[:, 0].max(), y + k.rng.uniform(-0.002, 0.003), c[:, 1].max()), k.rng.choice(mats), 0.016, skip='y-')
+
+
+def slabs(k, a, b, wide=0.4, thick=0.055, over=0.0):
+    """Flat stones along the top of a wall from a to b. over: how far the row goes on past both ends."""
+    a, b = V(a), V(b); d = (b - a).normalized(); a, b = a - d * over, b + d * over; o = V((d.z, 0, -d.x)) * wide / 2; n = max(1, round((b - a).length / 0.75)); cuts = [0] + sorted((i + k.rng.uniform(-0.12, 0.12)) / n for i in range(1, n)) + [1]
+    for s, t in zip(cuts, cuts[1:]):
+        p, q = a.lerp(b, s) + d * 0.004, a.lerp(b, t) - d * 0.004; lift = k.rng.uniform(-0.002, 0.005); k.grime = k.rng.uniform(0.2, 0.7); c = [p - o, p + o, q - o, q + o]
+        k.box((min(v.x for v in c), a.y - 0.025, min(v.z for v in c)), (max(v.x for v in c), a.y - 0.025 + thick + lift, max(v.z for v in c)), k.rng.choice(('stone', 'stone', 'flag')), 0.014)
+
+
+def ridge(k, a, b, r=0.15):
+    """Barrel tiles along the top of a wall, lying in white mortar."""
+    a, b = V(a), V(b); L = (b - a).length; d = (b - a) / L; o = V((d.z, 0, -d.x)); n = max(1, round(L / 0.36)); seg = 7; k.grime = 0.4; p, q = a - o * 0.17 - V((0, 0.04, 0)), b + o * 0.17
+    k.box([min(p[i], q[i]) for i in range(3)], [max(p[i], q[i]) + (0.035 if i == 1 else 0) for i in range(3)], 'lime_edge', 0.012)
+    for i in range(n):
+        s = a + d * (L * i / n - 0.02) + o * k.rng.gauss(0, 0.004); t = a + d * (L * (i + 1) / n + 0.02); k.grime = min(1, max(0, k.rng.gauss(0.45, 0.22))); pts = []
+        for at, rad, up in ((s, r, 0.02), (t, r * 0.88, 0.005)):
+            for th in (0, 0.015):
+                pts += [at + o * (math.cos(g) * (rad - th)) + V((0, math.sin(g) * (rad - th) * 0.72 + up, 0)) for g in [math.pi * j / seg for j in range(seg + 1)]]
+        m = seg + 1; f = [(j, j + 1, 2 * m + j + 1, 2 * m + j)[::-1] for j in range(seg)] + [(j, m + j, m + j + 1, j + 1)[::-1] for j in range(seg)] + [(2 * m + j, 2 * m + j + 1, 3 * m + j + 1, 3 * m + j)[::-1] for j in range(seg)]
+        k.piece(pts, f, 'clay' if k.rng.random() < 0.3 else 'tile')
 
 
 def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone'), paint=0.03, along='x', size=(0.7, 1.1)):

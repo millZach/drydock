@@ -16,7 +16,7 @@ function makeTable({ sets, materials, means }) {
   all.forEach((m, i) => {
     const base = names.indexOf(m.base), under = names.indexOf(m.under);
     c.set(m.tint);
-    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under], m.thin ?? 0, m.glow ?? 0, m.roam ?? 0], i * W);
+    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under], m.thin ?? 0, m.glow ?? 0, m.roam ?? 0, m.vary ?? 0], i * W);
   });
   names.forEach((s, i) => px.set(means[s].mean, (MOST + i) * W));     // average colour of each scan, below the materials
   const t = new THREE.DataTexture(px, W / 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
@@ -161,7 +161,9 @@ const SURFACE = /* glsl */`
   float gone = clamp(edge * 14.0, 0.0, 1.0);                    // top layer worn through
   float halo = smoothstep(-0.16, 0.02, edge);                    // staining around it
 
-  vec3 top = mix(m0.rgb * pow(clamp(la, 0.05, 4.0), 0.75), ca, m0.a);
+  // every leaf, tile and pane a little different from the next
+  vec3 odd = fract(float(vKind.z) * vec3(0.618034, 0.754878, 0.569840)) - 0.5, tone = mix(vec3(1.0), max(vec3(0.1), 1.0 + odd.x * 1.1 + odd.y * vec3(0.55, 0.1, -0.5)), m4.w);
+  vec3 top = mix(m0.rgb * pow(clamp(la, 0.05, 4.0), 0.75), ca, m0.a) * tone;
   top *= 0.86 + 0.28 * nBig.g;                                   // nothing big is one even colour
   if (m4.z > 0.0) top *= mix(vec3(1.0), vec3(0.58, 0.53, 0.45), smoothstep(0.4, 1.0, grime) * smoothstep(0.36, 0.6, run) * side * 0.8);      // what rain washes down a wall
   vec3 stain = mb / max(max(mb.r, mb.g), mb.b);
@@ -239,7 +241,7 @@ export function surfaceMaterial({ decal = false, ao = true } = {}) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', NORMAL)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y * tone;')
       .replace('#include <lights_fragment_end>', `${THROUGH}#include <lights_fragment_end>`), { ao });
   };
   m.customProgramCacheKey = () => `surface${decal ? 1 : 0}${ao ? 1 : 0}`;

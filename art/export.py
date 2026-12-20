@@ -161,8 +161,8 @@ def person(dress, raw, binds, bodies, count, reach):
     return (*a, tri), b8
 
 
-def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, step=None):
-    """step: round to this many metres, the same for all pieces of a thing, so that no light shows between them."""
+def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, step=None, turn=1):
+    """step: round to this many metres, the same for all pieces of a thing, so that no light shows between them. turn: how coarse normals are."""
     lo, hi = co.min(0), co.max(0)
     size = np.maximum(hi - lo, 1e-4)
     if step:
@@ -174,7 +174,7 @@ def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, st
     if uv is not None:
         v['t'] = np.round(np.clip(uv, 0, 1) * 65535)
     v['p'] = np.round((co - lo) / size * 65535)
-    v['m'], v['a'], v['n'] = mat, axis, octahedral(no)
+    v['m'], v['a'], v['n'] = mat, axis, np.clip(np.round(octahedral(no) / turn) * turn, -32767, 32767)
     v['c'][:, 0], v['c'][:, 1], v['c'][:, 2] = part % 256, np.round(wear * 255), np.round(grime * 255)
     v['c'][:, 3] = np.round(sky * 255)
     uniq, inv = np.unique(v.view(f'V{v.dtype.itemsize}'), return_inverse=True)
@@ -222,10 +222,10 @@ def export(name):
         if marks and (p := paint(marks, a)):
             jobs.append((ob.name + ' marks', *p))
         for label, a, uv in jobs:
-            step = 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534)) if ours else None
+            leaf = bool(b8 is None and ob.get('thin')); step = max(2.0 ** (-9 if leaf else -10), 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534))) if ours else None       # numbers with fewer digits download faster
             for piece in split(a[-1], lambda t: a[0][t].mean(1), lambda t: len(np.unique(t))):
                 used, idx = np.unique(piece, return_inverse=True)
-                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step)
+                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step, (512 if leaf else 64) if ours else 1)
                 vb, ib = v.tobytes(), t.astype('<u2').tobytes()
                 ib += b'\0' * (-len(ib) % 4)
                 meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [float(x) if ours else round(float(x), 5) for x in lo], 'size': [float(x) if ours else round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
