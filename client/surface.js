@@ -219,8 +219,9 @@ const THROUGH = /* glsl */`
   if (behind > 0.0) reflectedLight.directDiffuse += behind * sunColor * sunVisible(vWorld, -geoWorld) * RECIPROCAL_PI * diffuseColor.rgb * (0.35 + diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.02)));
 `;
 
-export function surfaceMaterial({ decal = false, ao = true } = {}) {
-  const m = new THREE.MeshStandardMaterial({ transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+/** thin: leaves and cloth, drawn from both sides. */
+export function surfaceMaterial({ decal = false, ao = true, thin = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ side: thin ? THREE.DoubleSide : THREE.FrontSide, transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   if (decal) m.defines = { ...m.defines, DECAL: '' };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, maps);
@@ -241,7 +242,7 @@ export function surfaceMaterial({ decal = false, ao = true } = {}) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', NORMAL)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y * tone * (0.35 + 0.65 * abs(dot(normal, normalize(vViewPosition))));')
+      .replace('#include <emissivemap_fragment>', 'float facing = dot(normal, normalize(vViewPosition)); totalEmissiveRadiance += m0.rgb * m4.y * tone * (0.25 + 0.75 * facing * facing);')
       .replace('#include <lights_fragment_end>', `${THROUGH}#include <lights_fragment_end>`), { ao });
   };
   m.customProgramCacheKey = () => `surface${decal ? 1 : 0}${ao ? 1 : 0}`;

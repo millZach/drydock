@@ -89,7 +89,9 @@ harbour. `art/lime.py` turns the solids into one soft mass of plaster, and `hous
 hold the parts that go on it. Both halves are drawn for x > 0; the west is mirrored. Nothing may stand out more than 15 cm into where a body can be,
 unless it has a solid or hangs over people's heads. After a change of the layout run every `town:hill_*`, the bake and `node tools/fit.mjs hilltown`.
 In `client/maps/hilltown.json`, `thin` and `glow` are leaves and cloth the sun shines through, and lamps; `roam` and `vary` keep stains and pieces
-from looking the same twice; `light.dusk` (`art/pack.py`) and `baked` (`tools/bake.mjs`) make the evening.
+from looking the same twice; `light.dusk` and `light.gold` (`art/pack.py`) and `baked` (`tools/bake.mjs`) make the evening. Walls stand on half metres, so `baked.min`
+puts the points of the light grid between them: a point inside a wall is a dark smear on both sides. `art/export.py` joins everything in one of the
+town's models and cuts it up by where it stands, because every mesh costs time to draw, however small.
 
 `art/arms.py` holds what both rifles share: it maps pixels of a concept picture to rifle space, so a part is
 placed where the picture shows it. The soldier carries a light copy of each rifle, so rebuild `soldier` after

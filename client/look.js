@@ -24,7 +24,7 @@ frame.size(innerWidth, innerHeight);
 scene.add(day.sun);
 const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, discDir))'));
 dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
-const mat = surfaceMaterial(), marks = surfaceMaterial({ decal: true });
+const mat = surfaceMaterial(), marks = surfaceMaterial({ decal: true }), leaf = surfaceMaterial({ thin: true });
 const worn = gearMaterial(), wornMarks = gearMaterial({ decal: true });
 // a model, or some of its parts: rifle:body+barrel+bolt
 const wanted = (q.get('m') ?? 'container').split(',').map((v) => { const [name, parts] = v.split(':'); return { name, parts: parts?.replaceAll('_', ' ').split('+') }; });
@@ -37,7 +37,7 @@ const box = new THREE.Box3();
 models.forEach((m, i) => {
   for (const g of m.meshes) {
     const part = g.name.replace(/ marks$/, ''); if (wanted[i].parts && !wanted[i].parts.includes(part)) continue;
-    const o = new THREE.Mesh(g.geometry, m.gear ? (g.decal ? wornMarks : worn) : g.decal ? marks : mat); if (g.decal) o.layers.set(1);
+    const o = new THREE.Mesh(g.geometry, m.gear ? (g.decal ? wornMarks : worn) : g.decal ? marks : g.thin ? leaf : mat); if (g.decal) o.layers.set(1);
     if (m.at?.[part]) o.position.fromArray(m.at[part]);
     scene.add(o); box.union(g.geometry.boundingBox);
   }

@@ -166,7 +166,7 @@ def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, st
     lo, hi = co.min(0), co.max(0)
     size = np.maximum(hi - lo, 1e-4)
     if step:
-        lo, size = np.floor(lo / step) * step, np.full(3, 65535 * step)
+        lo, size = np.floor(lo / step) * step, np.full(3, 65535 * step); assert (hi - lo <= size).all()
     kinds = [('p', '<u2', 3), ('m', 'u1'), ('a', 'u1'), ('n', '<i2', 2), ('c', 'u1', 4)] + ([('t', '<u2', 2)] if uv is not None else []) + ([('b', 'u1', 8)] if bones is not None else [])
     v = np.zeros(len(co), dtype=kinds)
     if bones is not None:
@@ -181,14 +181,29 @@ def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, st
     return lo, size, uniq, inv[tri]
 
 
-def split(tri, centers, count):
-    """Cut a big mesh into pieces along its longest side until each fits 16-bit indices."""
-    if count(tri) <= LIMIT:
+def joined(jobs, name):
+    """Things of one kind as one mesh, as far as its numbers reach, to be cut where they stand: every mesh costs time to draw, however small."""
+    out = []
+    for _, a, uv, b8, leaf, step in jobs:
+        assert uv is None and b8 is None; lo, hi = a[0].min(0), a[0].max(0)
+        for g in out:
+            if g[:2] == [leaf, step] and (np.maximum(hi, g[3]) - np.minimum(lo, g[2])).max() < 65534 * step:
+                g[2:4] = np.minimum(lo, g[2]), np.maximum(hi, g[3]); g[4].append(a); break
+        else:
+            out.append([leaf, step, lo, hi, [a]])
+    for leaf, step, _, _, all_ in out:
+        start = np.cumsum([0] + [len(a[0]) for a in all_[:-1]]); yield name + ' leaves' * leaf, (*[np.concatenate(q) for q in list(zip(*all_))[:-1]], np.concatenate([a[-1] + o for a, o in zip(all_, start)])), None, None, leaf, step
+
+
+def split(tri, co, wide=math.inf):
+    """Cut a big mesh into pieces along its longest side until each fits 16-bit indices and, unless it is small, none is wider than `wide`:
+    what lies behind you is skipped piece by piece."""
+    c = co[tri].mean(1)
+    if len(np.unique(tri)) <= LIMIT and (len(tri) < 12000 or np.ptp(c, 0).max() < wide):
         return [tri]
-    c = centers(tri)
     ax = np.ptp(c, 0).argmax()
     left = c[:, ax] <= np.median(c[:, ax])
-    return split(tri[left], centers, count) + split(tri[~left], centers, count)
+    return split(tri[left], co, wide) + split(tri[~left], co, wide)
 
 
 def export(name):
@@ -205,7 +220,7 @@ def export(name):
         for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
             refine(ob.data, extra['gear'] * fine)
     deps = bpy.context.evaluated_depsgraph_get()
-    blobs, meshes, off, total, bodies = [], [], 0, 0, {}
+    blobs, meshes, off, total, bodies, jobs = [], [], 0, 0, {}, []
     for ob in [o for o in bpy.data.objects if o.type == 'MESH'] + list(worn):
         if ob in worn:                                                     # last: everything worn, as one
             a, b8 = person(dress, worn[ob][1], binds, {n: bodies[n] for n in worn[ob][0]}, len(extra['bones']), extra['gear'])
@@ -213,23 +228,21 @@ def export(name):
             bodies[ob.name] = mesh_arrays(ob, deps); continue
         else:
             a, b8 = mesh_arrays(ob, deps), None
-            if ob.get('thin'):                                             # leaves and cloth: seen, and lit, from both sides
-                a = (*a[:-1], np.concatenate([a[-1], a[-1][:, ::-1]]))
         if extra.get('gear') and b8 is None:                                              # its crevice shading lives in the vertices
             a = (*a[:-2], openness(a[0], a[1], a[-1], extra['gear']), a[-1])
-        jobs = [(ob if b8 is not None else ob.name, a, None)]
+        leaf = bool(b8 is None and ob.get('thin')); step = max(2.0 ** (-9 if leaf else -10), 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534))) if ours else None           # numbers with fewer digits download faster
+        jobs.append((ob if b8 is not None else ob.name, a, None, b8, leaf, step))
         marks = [] if b8 is not None else json.loads(ob.get('marks', '[]'))
         if marks and (p := paint(marks, a)):
-            jobs.append((ob.name + ' marks', *p))
-        for label, a, uv in jobs:
-            leaf = bool(b8 is None and ob.get('thin')); step = max(2.0 ** (-9 if leaf else -10), 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534))) if ours else None       # numbers with fewer digits download faster
-            for piece in split(a[-1], lambda t: a[0][t].mean(1), lambda t: len(np.unique(t))):
-                used, idx = np.unique(piece, return_inverse=True)
-                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step, (512 if leaf else 64) if ours else 1)
-                vb, ib = v.tobytes(), t.astype('<u2').tobytes()
-                ib += b'\0' * (-len(ib) % 4)
-                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [float(x) if ours else round(float(x), 5) for x in lo], 'size': [float(x) if ours else round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
-                blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
+            jobs.append((ob.name + ' marks', *p, None, leaf, step))
+    for label, a, uv, b8, leaf, step in joined(jobs, name) if ours else jobs:
+        for piece in split(a[-1], a[0], 22 if ours else math.inf):
+            used, idx = np.unique(piece, return_inverse=True)
+            lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step, (512 if leaf else 64) if ours else 1)
+            vb, ib = v.tobytes(), t.astype('<u2').tobytes()
+            ib += b'\0' * (-len(ib) % 4)
+            meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [float(x) if ours else round(float(x), 5) for x in lo], 'size': [float(x) if ours else round(float(x), 5) for x in size], **({'reach': [round(float(x), 2) for x in a[0][used].max(0)]} if ours else {}), **({'thin': 1} if leaf else {}), **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
+            blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
     head = json.dumps({'materials': NAMES, 'meshes': meshes, **extra}, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)
     path = maps.MODELS / f'{name}.bin'

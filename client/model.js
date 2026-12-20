@@ -27,9 +27,9 @@ export async function readModel(buf, rest) {
     if (m.skin) { g.setAttribute('skinIndex', new THREE.InterleavedBufferAttribute(b8, 4, 16)); g.setAttribute('skinWeight', new THREE.InterleavedBufferAttribute(b8, 4, 20, true)); }
     if (m.uv) g.setAttribute('cell', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(raw, stride / 2), 2, 8, true));
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + m.v * stride, m.i), 1));
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(...m.min), new THREE.Vector3(...m.min.map((v, k) => v + m.size[k])));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(...m.min), new THREE.Vector3(...(m.reach ?? m.min.map((v, k) => v + m.size[k]))));      // size may be rounded up
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    meshes.push({ name: m.name, decal: !!m.uv, skin: !!m.skin, geometry: g });
+    meshes.push({ name: m.name, decal: !!m.uv, skin: !!m.skin, thin: !!m.thin, geometry: g });
   }
   return { ...head, meshes };
 }
