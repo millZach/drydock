@@ -233,14 +233,14 @@ export class Daylight {
     });
   }
 
-  /** Draw the dock's shadow once. box is the region players can see well. */
-  castStatic(scene, box, size) {
+  /** Draw the map's shadow once. near is the box players can see well, far the one for everything round it, people the one they move in. */
+  castStatic(scene, { near, far, people }, size) {
     const cam = this.cam;
-    this.fit(new THREE.Box3(new THREE.Vector3(-37, 0, -23), new THREE.Vector3(37, 13, 23)), this.whoCam);
+    this.fit(people, this.whoCam);
     const w = this.whoCam; U.whoSpan.value.set(w.right - w.left, w.top - w.bottom, w.far - w.near);
-    const yard = this.fit(new THREE.Box3(new THREE.Vector3(-190, 0, -150), new THREE.Vector3(190, 40, 150)));
+    const yard = this.fit(far);
     this.draw(scene, yard, this.yard); U.yardMatrix.value.multiplyMatrices(TO_UNIT, yard.projectionMatrix).multiply(yard.matrixWorldInverse);
-    this.fit(box);
+    this.fit(near);
     this.big ??= this.target(Math.min(size, this.r.capabilities.maxTextureSize), true); this.small ??= this.target(1024, false);
     this.draw(scene, cam, this.big); this.draw(scene, cam, this.small);
     U.sunDepth.value = this.big.depthTexture; U.sunBlock.value = this.small.depthTexture;

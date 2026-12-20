@@ -1,4 +1,5 @@
 // Menus, lobby and the frame loop.
+import { MAPS } from '../shared/maps/index.js';
 import { World } from '../shared/world.js';
 import { View } from './view.js';
 import { Input, PAD } from './input.js';
@@ -105,7 +106,7 @@ const room = {
   rivalGone() { const left = $('again').disabled && /left/.test($('over-sub').textContent); $('again').disabled = true; if (!left) $('over-sub').textContent = `${rival} went back to the lobby.`; },
 };
 const net = new Net(lobby, room);
-const world = new World();
+const world = new World(MAPS[new URLSearchParams(location.search).get('map')]);      // ?map=<id>: that map, finished or not
 const game = new Game({ world, view, input, hud, sound, net });
 view.busy = () => game.mode === 'match' && !game.over;
 /** Somebody has enough kills against the bots. */
@@ -187,11 +188,11 @@ function frame(now) {
   game.frame(dt);
   input.endFrame();
 }
-// nothing starts until the dock is there: the first thing anyone sees is the finished place
+// nothing starts until the map is there: the first thing anyone sees is the finished place
 show('loading');
 view.world = game.world;
-view.load((k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
-  console.error(e); $('loading-text').textContent = `The dock did not load (${e.message}). Reload the page, or open it in Chrome or Edge.`;
+view.load(world.map, (k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
+  console.error(e); $('loading-text').textContent = `The map did not load (${e.message}). Reload the page, or open it in Chrome or Edge.`;
 });
 
 // read by tools/play.mjs, which plays the game in two real browsers
