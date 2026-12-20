@@ -62,5 +62,5 @@ def blocks(k, x0, x1, y0, y1, z, course=0.45, mat='stone', skip=()):
         while x < x1:
             L = r.uniform(0.7, 1.4); a, b = max(x, x0), min(x + L, x1)
             if b - a > 0.08:
-                k.grime = min(1, r.uniform(0.25, 0.6) + 0.5 * (j == 0)); k.box((a + 0.006, y0 + j * h + 0.005, z - 0.3), (b - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(-0.012, 0.012)), mat if j else 'flag_dark', 0.022, skip='z-')
+                k.grime = min(1, r.uniform(0.25, 0.6) + 0.5 * (j == 0)); k.box((a + 0.006, y0 + j * h + 0.005, z - 0.3), (b - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(-0.012, 0.012)), mat if j else 'flag', 0.022, skip='z-')
             x += L
