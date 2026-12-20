@@ -45,6 +45,7 @@ class Kit:
         self.grime = 0.35
         self.marks = []
         self.chip = 1e9                                                    # lathe steps longer than this are shapes, not edges
+        self.grain, self.runs = None, []                                   # grain: the way the scan's lines run in thin slats, as (x, y, z)
         self.soft = set()                                                  # sculpted parts: evenly averaged normals
         self.bind, self.binds = None, {}                                   # skinned models: part -> (point -> bone, bone, share)
         self.xf = [Matrix.Identity(4)]
@@ -84,11 +85,12 @@ class Kit:
         if mat not in self.mats:
             self.mats.append(mat)
         mi, flip = self.mats.index(mat), self.xf[-1].determinant() < 0
+        run = -1 if self.grain is None else max(range(3), key=lambda i: abs((self.xf[-1].to_3x3() @ V(self.grain))[i]))
         ws = wear if isinstance(wear, (list, tuple)) else [wear] * len(faces)
         for f, w in zip(faces, ws):
             f = [o + i for i in f]
             self.f.append(f[::-1] if flip else f)
-            self.m.append(mi); self.w.append(w); self.g.append(self.grime); self.part.append(self.n); self.sm.append(smooth)
+            self.m.append(mi); self.w.append(w); self.g.append(self.grime); self.part.append(self.n); self.sm.append(smooth); self.runs.append(run)
 
     def piece(self, pts, faces, mat, wear=0.0, smooth=True):
         self.n += 1
@@ -342,7 +344,7 @@ class Kit:
         face = np.repeat(np.arange(len(totals)), totals)
         # box projection in metres; bevel faces follow whichever big face they lean toward
         p, n = v[loops], np.abs(nrm[face])
-        ax = n.argmax(1)
+        ax = n.argmax(1); run = np.array(self.runs)[face]; ax = np.where(run < 0, ax, run)
         uv = np.where((ax == 0)[:, None], p[:, [2, 1]], np.where((ax == 1)[:, None], p[:, [0, 2]], p[:, [0, 1]]))
         part = np.array(self.part)[face]
         b = (part % 256)[:, None]
