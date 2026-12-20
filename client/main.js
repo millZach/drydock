@@ -10,7 +10,7 @@ import { FIELDS, save, settings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
-const view = new View(canvas, settings.quality), input = new Input(canvas), hud = new Hud(), sound = new Sound();
+const view = new View(canvas, settings.quality, settings.rifle), input = new Input(canvas), hud = new Hud(), sound = new Sound();
 
 let screen = 'home', backTo = 'home';
 let place = 'lobby';                 // what the server says: lobby | queue | room | found | match
@@ -87,7 +87,8 @@ const on = {
   rivalGone() { const left = $('again').disabled && /left/.test($('over-sub').textContent); $('again').disabled = true; if (!left) $('over-sub').textContent = `${rival} went back to the lobby.`; },
 };
 const net = new Net(on);
-const game = new Game({ world: new World(), view, input, hud, sound, net });
+const world = new World();
+const game = new Game({ world, view, input, hud, sound, net });
 
 // ---- buttons
 const click = (id, fn) => $(id).addEventListener('click', () => { sound.start().then(() => sound.play('click', { gain: 0.4 })); fn(); });
@@ -117,7 +118,7 @@ for (const f of FIELDS) {
   if (f.options) {
     const s = document.createElement('select');
     s.append(...f.options.map((v) => new Option(v[0].toUpperCase() + v.slice(1), v)));
-    s.value = settings[f.k]; s.addEventListener('change', () => { settings[f.k] = s.value; if (f.k === 'quality') view.quality(s.value); }); l.append(s);
+    s.value = settings[f.k]; s.addEventListener('change', () => { settings[f.k] = s.value; if (f.k === 'quality') view.quality(s.value); if (f.k === 'rifle') view.arm(s.value); }); l.append(s);
   } else if (f.min === undefined) { i.type = 'checkbox'; i.checked = settings[f.k]; i.addEventListener('change', () => { settings[f.k] = i.checked; }); l.append(i); }
   else {
     Object.assign(i, { type: 'range', min: f.min, max: f.max, step: f.step, value: settings[f.k] });
@@ -162,7 +163,7 @@ function frame(now) {
 // nothing starts until the dock is there: the first thing anyone sees is the finished place
 show('loading');
 view.world = game.world;
-view.load((k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
+view.load((k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
   console.error(e); $('loading-text').textContent = `The dock did not load (${e.message}). Reload the page to try again.`;
 });
 

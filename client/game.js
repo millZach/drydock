@@ -1,8 +1,9 @@
 // The player loop: read input, run ticks ahead of the server, correct when it disagrees, draw.
 import { BTN, DT, GUN, LIFE, MATCH } from '../shared/config.js';
-import { SPAWNS, TARGET_PATHS } from '../shared/map.js';
+import { SPAWNS } from '../shared/map.js';
 import { newPlayer, stepPlayer, canFire, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
+import { Skirmish } from '../shared/bots.js';
 import { View, magOf } from './view.js';
 import { Assist } from './assist.js';
 import { settings } from './settings.js';
@@ -39,11 +40,22 @@ export class Game {
 
   practice() {
     this.mode = 'practice';
-    this.reset({ x: 24, y: 0, z: 6.2, yaw: Math.PI / 2 });      // looking down a lane with targets in it
+    const b = this.bots = new Skirmish(this.world); this.reset(b.you.at); b.you.p = this.p;
     this.view.clear(); this.view.hidePlayers();
-    this.down = 0; this.heads = 0;
-    this.targets = TARGET_PATHS.map((path, i) => ({ path, i, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, ads: 0, hp: LIFE.hp, dead: false, backAt: 0, t: i * 1.7, speed: 1.6 + (i % 3) * 1.1 }));
+    this.targets = b.bots.map((x) => b.seen(x, 1)); this.strides = b.bots.map(() => 0);
+    this.hud.text('note', ''); this.hud.text('banner', '');
     this.hud.show(true);
+  }
+
+  /** One tick of the bots, and what came of it. Nobody is shot while the menu is open. */
+  fight() {
+    const g = this.bots, you = g.you; if (!this.live) return;
+    you.p = this.p; you.yaw = this.yaw; you.pitch = this.pitch; const ev = [...(this.mine ?? []), ...g.step()]; this.mine = null;
+    for (const { shot, kill, spawn } of ev) {
+      if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit);
+      if (kill) this.killed(kill.by.name, kill.who.name, kill.head, kill.dist, kill.by.you, kill.who.you);
+      if (spawn?.you) this.arrive(spawn.at);
+    }
   }
 
   // ---- match messages
@@ -57,37 +69,40 @@ export class Game {
     this.hud.show(true);
   }
 
-  onSpawn(m) {
-    if (m.who !== this.side) { this.foe = null; return; }
-    this.p = newPlayer(m.at); this.prev = { ...this.p }; this.hist = [];
+  onSpawn(m) { if (m.who !== this.side) this.foe = null; else this.arrive(m.at); }
+
+  arrive(at) {
+    const b = this.p.b; this.p = newPlayer(at); this.p.b = b; this.prev = { ...this.p }; this.hist = [];
     this.err = { x: 0, y: 0, z: 0 };
-    this.yaw = m.at.yaw; this.pitch = 0; this.trigger = this.shot = null;
+    this.yaw = at.yaw; this.pitch = 0; this.trigger = this.shot = null;
     this.hud.banner('', 0.01);
   }
 
   onShot(m) {
-    const mine = m.by === this.side;
-    if (!mine) {
-      this.sound.rifle(m.o, false);
-      // one that hits you ends at your eye, so stop it short of the camera
-      const d = [0, 1, 2].map(i => m.end[i] - m.o[i]), cut = m.hit ? Math.max(0, 1 - 1.2 / Math.hypot(...d)) : 1;
-      this.view.flash([m.o[0], m.o[1] - 0.12, m.o[2]], m.end);
-      this.view.trail([m.o[0], m.o[1] - 0.12, m.o[2]], m.o.map((v, i) => v + d[i] * cut));
-      if (m.n) this.hitWall(m.end, m.n);
-      if (m.hit) { this.hurt = 1; this.kick.vp += 1.6; this.kick.vy += (Math.random() - 0.5) * 2; this.sound.play(m.hit === 2 ? 'headshot' : 'flesh', { gain: 0.9 }); this.input.rumble(0.8, 160); }
-    } else if (m.hit) {
-      this.hud.hit(m.hit === 2);
-      this.sound.play(m.hit === 2 ? 'hitHead' : 'hit', { gain: 0.8 });
-      this.view.blood(m.end);
-    }
+    if (m.by !== this.side) this.shotAt(m.o, m.end, m.n, m.hit, !!m.hit);
+    else if (m.hit) this.struck(m.end, m.hit === 2);
   }
 
+  /** Somebody else fired. you: 0 missed you, 1 body, 2 head. */
+  shotAt(o, end, n, you, flesh) {
+    this.sound.rifle(o, false);
+    this.view.flash([o[0], o[1] - 0.12, o[2]], end);
+    if (n) this.hitWall(end, n); else if (flesh && !you) this.view.blood(end);
+    if (you) { this.hurt = 1; this.kick.vp += 1.6; this.kick.vy += (Math.random() - 0.5) * 2; this.sound.play(you === 2 ? 'headshot' : 'flesh', { gain: 0.9 }); this.input.rumble(0.8, 160); }
+  }
+
+  /** Your bullet hit somebody. */
+  struck(end, head) { this.hud.hit(head); this.sound.play(head ? 'hitHead' : 'hit', { gain: 0.8 }); this.view.blood(end); }
+
   onKill(m) {
-    this.score = m.score;
-    const how = m.head ? 'headshot' : 'body shots', mine = m.by === this.side;
-    this.hud.feed(`${this.names[m.by]} killed ${this.names[1 - m.by]}, ${how}, ${m.dist} m`);
-    if (mine) this.hud.note(m.head ? `Headshot, ${m.dist} m` : `Kill, ${m.dist} m`, 1.6);
-    else { this.hud.banner(`Killed by ${this.names[m.by]}`, LIFE.respawn); this.hud.note(`${m.head ? 'Headshot' : 'Body shots'} from ${m.dist} m`, LIFE.respawn); }
+    this.score = m.score; const mine = m.by === this.side;
+    this.killed(this.names[m.by], this.names[1 - m.by], m.head, m.dist, mine, !mine);
+  }
+
+  killed(by, who, head, dist, mine, me) {
+    this.hud.feed(`${by} killed ${me && this.mode === 'practice' ? 'you' : who}, ${head ? 'headshot' : 'body shots'}, ${dist} m`);
+    if (mine) this.hud.note(head ? `Headshot, ${dist} m` : `Kill, ${dist} m`, 1.6);
+    if (me) { this.hud.banner(`Killed by ${by}`, LIFE.respawn); this.hud.note(`${head ? 'Headshot' : 'Body shots'} from ${dist} m`, LIFE.respawn); }
   }
 
   /** The server's word on where you are after command `a`. Accept it, then redo what came after. */
@@ -144,7 +159,6 @@ export class Game {
     while (this.acc >= DT) { this.acc -= DT; sent.push(this.tick({ ...want, zoom: false, ...this.taps })); this.taps = {}; }
     if (sent.length && this.mode === 'match') this.net.send({ t: 'c', c: sent });
 
-    if (this.mode === 'practice') this.moveTargets(dt);
     this.draw(dt, want, base, this.yaw - y0, this.pitch - p0);
   }
 
@@ -173,6 +187,7 @@ export class Game {
     const ev = stepPlayer(p, cmd, this.world, frozen);
     if (this.mode === 'match') { this.hist.push({ cmd, frozen, st: { ...p } }); if (this.hist.length > 180) this.hist.shift(); }
     this.react(ev, { ads, bolt, reload });
+    if (this.mode === 'practice') this.fight();
     return cmd;
   }
 
@@ -191,40 +206,22 @@ export class Game {
 
   fired(shot, flung) {
     const { o, d } = shot;
-    const foes = this.mode === 'practice' ? this.targets.filter(t => !t.dead) : this.foe && !this.foe.dead ? [this.foe] : [];
-    const r = this.saw = trace(this.world, o, d, foes);      // what this screen says happened
-    const right = [Math.cos(this.yaw), 0, -Math.sin(this.yaw)], side = 0.12 * (1 - this.p.ads), low = 0.1;
-    this.view.trail([0, 1, 2].map(i => o[i] + d[i] * 1.6 + right[i] * side - (i === 1 ? low : 0)), r.end);
+    const foes = this.mode === 'match' && this.foe && !this.foe.dead ? [this.foe] : [], g = this.bots;
+    let r;
+    if (this.mode === 'practice') { g.out = []; g.shoot(g.you, shot, this.targets); this.mine = g.out; const s = g.out[0].shot; r = { end: s.end, n: s.n, target: s.hit, head: s.head }; if (s.hit) this.struck(s.end, s.head); }
+    else r = trace(this.world, o, d, foes);
+    this.saw = r;      // what this screen says happened
     if (r.n) this.hitWall(r.end, r.n);
     this.sound.rifle(null, true);
     this.view.fired(this.p.ads);
     this.kick.vp += flung ? 0.5 : 1.0; this.kick.vy += (Math.random() - 0.5) * 0.5;
     this.input.rumble(1, 120);
-    if (this.mode !== 'practice' || !r.target) return;
-    const t = r.target;
-    t.hp -= r.head ? LIFE.hp : GUN.bodyDamage; t.calm = 0;
-    this.hud.hit(r.head); this.sound.play(r.head ? 'hitHead' : 'hit', { gain: 0.8 }); this.view.blood(r.end);
-    if (t.hp > 0) return;
-    t.dead = true; t.backAt = performance.now() + 1800; this.down++; if (r.head) this.heads++;
-    this.hud.note(`${r.head ? 'Headshot' : 'Down'}, ${Math.round(r.dist)} m`, 1.4);
   }
 
   hitWall(at, n) {
     const h = this.world.raycast(at[0] + n[0] * 0.2, at[1] + n[1] * 0.2, at[2] + n[2] * 0.2, -n[0], -n[1], -n[2], 0.4);
     if (!h || h.solid.mat === 'bound') return;
     this.view.impact(at, n, h.solid.mat); this.sound.impact(h.solid.mat, at);
-  }
-
-  moveTargets(dt) {
-    for (const t of this.targets) {
-      if (t.dead) { if (performance.now() > t.backAt) { t.dead = false; t.hp = LIFE.hp; } continue; }
-      t.calm = (t.calm ?? 99) + dt; if (t.calm > LIFE.regenDelay) t.hp = LIFE.hp;
-      const [a, b] = t.path, len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-      t.t += dt * t.speed / len;
-      const u = t.t % 2, k = u < 1 ? u : 2 - u, fwd = u < 1 ? 1 : -1;
-      t.x = lerp(a[0], b[0], k); t.y = a[1]; t.z = lerp(a[2], b[2], k);
-      t.yaw = Math.atan2(-(b[0] - a[0]) * fwd, -(b[2] - a[2]) * fwd);
-    }
   }
 
   // ---- what you see
@@ -263,8 +260,8 @@ export class Game {
       const was = this.foe;
       this.foe = this.net.enemyAt(at);
       this.view.drawPlayer(0, this.foe, dt);
-      this.foeSteps(was, this.foe);
-    } else this.targets.forEach((x, i) => this.view.drawPlayer(i, x, dt));
+      this.foeStride = this.steps(was, this.foe, this.foeStride);
+    } else this.bots.bots.forEach((b, i) => { const was = this.targets[i], now = this.targets[i] = this.bots.seen(b, k); this.view.drawPlayer(i, now, dt); this.strides[i] = this.steps(was, now, this.strides[i]); });
 
     this.view.drawSelf(p.dead ? null : { x: pos[0] - e.x, y: pos[1] - p.eye, z: pos[2] - e.z, yaw, pitch, eye: p.eye, ads: p.ads, ground: p.ground }, dt);
     this.view.rifle.update(dt, p, { dyaw, dpitch });
@@ -274,16 +271,16 @@ export class Game {
     this.view.render(dt, !p.dead && p.ads < 0.85);
   }
 
-  foeSteps(a, b) {
-    if (!a || !b || b.dead || !b.ground) return;
+  /** Somebody's footsteps. Returns how far into the next one they are. */
+  steps(a, b, stride) {
+    if (!a || !b || b.dead || !b.ground) return stride;
     const d = Math.hypot(b.x - a.x, b.z - a.z);
-    if (d > 1) return;
-    this.foeStride += d;
-    if (this.foeStride > 2.2) { this.foeStride = 0; this.sound.play('step', { at: [b.x, b.y, b.z], gain: b.eye < 1.3 ? 0.15 : 0.9, near: 2.5 }); }
+    if (d > 1 || (stride += d) <= 2.2) return stride;
+    this.sound.play('step', { at: [b.x, b.y, b.z], gain: b.eye < 1.3 ? 0.15 : 0.9, near: 2.5 }); return 0;
   }
 
   board() {
-    if (this.mode === 'practice') return { me: 'Targets down', pts: String(this.down), them: `${this.heads} headshots`, left: null, sub: '', net: '' };
+    if (this.mode === 'practice') { const y = this.bots.you; return { me: 'Kills', pts: String(y.kills), them: y.deaths === 1 ? '1 death' : `${y.deaths} deaths`, left: null, sub: '', net: '' }; }
     const wait = this.liveAt - this.net.serverNow();
     if (wait > 0 && this.net.offset !== null) this.hud.banner(`${Math.ceil(wait / 1000)}`, 0.2);
     return {

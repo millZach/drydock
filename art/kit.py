@@ -44,6 +44,8 @@ class Kit:
         self.mats = []
         self.grime = 0.35
         self.marks = []
+        self.chip = 1e9                                                    # lathe steps longer than this are shapes, not edges
+        self.soft = set()                                                  # sculpted parts: evenly averaged normals
         self.bind, self.binds = None, {}                                   # skinned models: part -> (point -> bone, bone, share)
         self.xf = [Matrix.Identity(4)]
         self.n = 0
@@ -178,6 +180,7 @@ class Kit:
                 t = 2 * math.pi * i / seg
                 pts.append(o + f * d + (r * math.cos(t) + u * math.sin(t)) * rad)
         short = max(abs(q[1] - p[1]) + abs(q[0] - p[0]) for p, q in zip(prof, prof[1:])) * 0.2
+        short = min(short, self.chip)
         for j, (p, q) in enumerate(zip(prof, prof[1:])):
             bev = len(prof) > 2 and abs(q[0] - p[0]) > 1e-5 and math.hypot(q[0] - p[0], q[1] - p[1]) < short
             for i in range(seg):
@@ -351,7 +354,7 @@ class Kit:
         a = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
         a.data.foreach_set('color', col.ravel())
         first = np.concatenate([[0], np.cumsum(totals)[:-1]])
-        for key, val in (('axis', ax[first]), ('part', np.array(self.part))):
+        for key, val in (('axis', ax[first]), ('part', np.array(self.part)), ('soft', np.isin(self.part, list(self.soft)))) :
             me.attributes.new(key, 'INT', 'FACE').data.foreach_set('value', val.astype(np.int32))
         me.validate(); me.update()
         me.set_sharp_from_angle(angle=math.radians(52))

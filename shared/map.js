@@ -129,23 +129,11 @@ pair(() => {
 
 export const SOLIDS = solids;
 
-/** Spawn points per end. yaw 0 looks along -z, so +x players look toward -x. */
+/** Where a match starts, per end; after that people come back anywhere out of sight (nav.js). yaw 0 looks along -z, so +x players look toward -x. */
 const end = (sx) => [
   [33, 0, -11], [33, 0, 0], [33, 0, 11], [34, QUAY, 19.4], [34, QUAY, -19.4],
 ].map(([x, y, z]) => ({ x: x * sx, y, z: z * sx, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 }));
 export const SPAWNS = [end(1), end(-1)];
-
-/** Paths the practice targets walk. */
-export const TARGET_PATHS = [
-  [[2, 0, 11], [-2, 0, 8]],
-  [[22, 0, 8], [13, 0, 13]],
-  [[-12, 0, 12], [-22, 0, 14]],
-  [[0.2, BRIDGE, -12], [0.2, BRIDGE, 12]],
-  [[-11.5, QUAY, 20], [-24, QUAY, 20]],
-  [[-14, 0, -9], [-24, 0, -11]],
-  [[14, QUAY, -18], [-12, QUAY, -18]],
-  [[5, 8.5, 3.4], [21, 8.5, 3.4]],
-];
 
 /** Triangles of one solid as [x,y,z] corners, wound counter-clockwise seen from outside. */
 export function solidTriangles(s) {

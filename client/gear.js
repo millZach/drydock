@@ -42,16 +42,18 @@ const SURFACE = /* glsl */`
   vec3 skin = m0.rgb * (0.88 + 0.24 * big.r) * (0.94 + 0.12 * small.g); float rough = m0.a + (mid.g - 0.5) * 0.14 + (big.g - 0.5) * 0.10, metal = m1.x;
   if (look == 1) { float line = texture(noise3, vLocal * vec3(260.0, 260.0, 9.0)).r; rough += (line - 0.5) * 0.22; skin *= 0.9 + 0.2 * line; }
   if (look == 2) { float n = texture(noise3, vLocal * 120.0).r; skin *= 0.82 + 0.36 * n; }
-  if (m3.w > 0.0) {                                                   // printed cloth: dark, earth and pale patches over the base
-    float a = texture(noise3, vLocal * vec3(3.1, 5.2, 3.1) + 0.21).r, b = texture(noise3, vLocal * vec3(4.3, 7.0, 4.3) + 0.63).g, d = texture(noise3, vLocal * vec3(6.0, 9.0, 6.0) + 0.4).r;
-    skin = mix(skin, skin * vec3(0.42, 0.44, 0.42), smoothstep(0.555, 0.575, a) * m3.w); skin = mix(skin, skin * vec3(1.25, 0.98, 0.72), smoothstep(0.565, 0.585, b) * m3.w);
-    skin = mix(skin, skin * vec3(1.75, 1.7, 1.5), smoothstep(0.63, 0.65, d) * m3.w);
+  if (m3.w > 0.0) {                                                   // printed cloth: tan running into green, wide brown and olive shapes, thin dark and pale ones
+    vec3 cp = vLocal * vec3(1.0, 2.1, 1.0); cp += (texture(noise3, cp * 2.2).rgr - 0.5) * 0.11;
+    vec2 wide = texture(noise3, cp * 0.55 + 0.21).rg, mark = texture(noise3, cp * 1.05 + 0.63).rg, thin = texture(noise3, cp * vec3(1.5, 2.3, 1.5) + 0.4).rg;
+    skin = mix(skin, skin * vec3(0.70, 0.80, 0.60), smoothstep(0.42, 0.58, wide.r) * m3.w);
+    skin = mix(skin, skin * vec3(0.64, 0.53, 0.42), smoothstep(0.555, 0.575, mark.r) * m3.w); skin = mix(skin, m0.rgb * vec3(0.42, 0.50, 0.33), smoothstep(0.575, 0.595, mark.g) * m3.w);
+    skin = mix(skin, m0.rgb * vec3(0.22, 0.19, 0.16), smoothstep(0.635, 0.65, thin.r) * m3.w); skin = mix(skin, m0.rgb * vec3(1.30, 1.28, 1.24), smoothstep(0.625, 0.64, thin.g) * m3.w);
   }
   // edges first, then long scratches, down to what is underneath
   float chip = vAge.x * 0.62 + mid.r * 0.55 + small.r * 0.25 + (big.g - 0.5) * 0.5;
   vec3 slant = vec3(vLocal.x + vLocal.z * 0.12, vLocal.y - vLocal.z * 0.17, vLocal.z * 0.06);
-  float scratch = smoothstep(0.70, 0.76, texture(noise3, slant * 420.0 + shift).r) * smoothstep(0.56, 0.68, texture(noise3, vLocal * 14.0 + shift).g);
-  float bare = clamp(smoothstep(1.16 - m3.y * 0.62, 1.22 - m3.y * 0.62, chip) + scratch * 0.55 * step(0.3, m3.y), 0.0, 1.0) * smoothstep(0.35, 0.75, sky + vAge.x * 0.3);
+  float scratch = smoothstep(0.71, 0.77, texture(noise3, slant * vec3(300.0, 300.0, 90.0) + shift).r) * smoothstep(0.60, 0.70, texture(noise3, slant * vec3(52.0, 52.0, 190.0) + shift * 1.7).g);
+  float bare = clamp(smoothstep(1.16 - m3.y * 0.62, (look == 2 ? 1.55 : 1.22) - m3.y * 0.62, chip) + scratch * 0.5 * step(0.35, m3.y), 0.0, 1.0) * smoothstep(0.35, 0.75, sky + vAge.x * 0.3);
   skin = mix(skin, m2.rgb * (0.85 + 0.3 * small.r), bare); rough = mix(rough, m2.a + (small.g - 0.5) * 0.2, bare); metal = mix(metal, m3.x, bare);
 #ifdef DECAL
   vec4 mark = texture2D(atlas, vCell); skin = mark.rgb; metal = 0.0; rough = 0.6; diffuseColor.a = mark.a * (1.0 - bare) * smoothstep(0.22, 0.4, mid.r * 0.6 + small.g * 0.4);

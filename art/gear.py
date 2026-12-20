@@ -45,14 +45,7 @@ def fuse(k, blobs, mat, voxel=0.0026, smooth=8, push=None, keep=1.0, wear=0.0):
             k.faces(o, g, m, wear)
     else:
         k.faces(o, fs, mat, wear)
-
-
-def folds(size, amp, seed=0.0, stretch=(1, 1, 1)):
-    """Cloth folds: soft ridges that run across the direction stretch squeezes."""
-    def f(p, n):
-        q = V((p.x * stretch[0], p.y * stretch[1], p.z * stretch[2])) / size + V((seed, seed * 1.7, seed * 0.6))
-        return amp * ((1 - abs(noise.noise(q) * 2)) ** 2 - 0.45 + 0.35 * noise.noise(q * 2.7))
-    return f
+    return pts, fs
 
 
 def ellipse(rx, ry, n=32, p=2.0):
@@ -213,7 +206,7 @@ def palm(d, a, h=0.0):
     return V((x + px + n.x * h, y + py + n.y * h, -(d - back)))
 
 
-def hand(k, curls, thumb, spread=(0.05, 0.0, -0.04, -0.09), coarse=False, nail=(0.75, 0.65, 0.0)):
+def hand(k, curls, thumb, spread=(0.05, 0.0, -0.04, -0.09), nail=(0.75, 0.65, 0.0), coarse=False):
     """curls: three joint angles per finger. thumb: the directions of its three bones. nail: which way the thumb's back
     faces. coarse: for hands seen from metres away."""
     k.grime = 0.28
@@ -247,9 +240,11 @@ def hand(k, curls, thumb, spread=(0.05, 0.0, -0.04, -0.09), coarse=False, nail=(
             a += curls[i][j]
             p = p + V((-math.sin(a), math.sin(spread[i]) * math.cos(a), -math.cos(a) * math.cos(spread[i]))) * (LONG[i][j] - (0.006 if j == 2 else 0)); pts.append(p)
         digit(k, pts, (1, 0, 0), THICK[i], coarse, (-0.002, 0, 0.016))
-    d0, d1, d2 = (V(d).normalized() for d in thumb); root = V((-0.0040, 0.0105, -0.012)); knuckle = root + d0 * 0.053
-    skin, marks = digit(k, [root, knuckle, knuckle + d1 * 0.035, knuckle + d1 * 0.035 + d2 * 0.021], nail, (0.0180, 0.0148, 0.0124, 0.0100), coarse, pads=False, dome=True)
-    fuse(k, [('hull', [(-0.002, 0.030, -0.070), (-0.003, 0.022, -0.030), root.lerp(knuckle, 0.35), root.lerp(knuckle, 0.92)], 0.0062)], 'leather', 0.006 if coarse else 0.0022, 3 if coarse else 12)        # web
+    d0, d1, d2 = (V(d).normalized() for d in thumb); root = V((-0.0020, 0.0085, -0.010)); knuckle = root + d0 * 0.052
+    skin, marks = digit(k, [root, knuckle, knuckle + d1 * 0.035, knuckle + d1 * 0.035 + d2 * 0.021], nail, (0.0140, 0.0146, 0.0124, 0.0100), coarse, pads=False, dome=True)
+    # the ball of the thumb grows out of the wrist and swallows its first bone
+    fuse(k, [(root, root.lerp(knuckle, 0.86), 0.0168, 0.0158), ('hull', [(0.0, 0.014, 0.004), (-0.001, 0.020, -0.052), root.lerp(knuckle, 0.45)], 0.0136), ('hull', [(-0.002, 0.029, -0.070), (-0.003, 0.022, -0.034), root.lerp(knuckle, 0.5), root.lerp(knuckle, 0.94)], 0.0074)],
+         'leather', 0.006 if coarse else 0.0020, 3 if coarse else 18)
     caps = lambda u, v: sum(0.0034 * bell((v - c) * 2.5, 0.20) for c in (0.145, 0.385, 0.625, 0.855)) * math.sin(math.pi * min(1, max(0, u * 1.1))) ** 0.8
     patch(k, palm, (0.054, 0.0905), (-1.22, 1.22), 0.0022, 'rubber_gear', (7, 12) if coarse else (30, 56), 0.2, caps, 0.15)
     if coarse:

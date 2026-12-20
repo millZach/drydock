@@ -23,7 +23,7 @@ const MAX_PIXELS = 3840 * 2160, SHOWS = 3;        // layer 3: whatever casts a m
 const KIND = { steel: 'metal', container: 'metal', crane: 'metal', crate: 'wood', timber: 'wood' };
 
 export class View {
-  constructor(canvas, quality = 'high') {
+  constructor(canvas, quality = 'high', rifle = 'a') {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.autoClear = false; r.info.autoReset = false;
     this.q = QUALITY[quality] ?? QUALITY.high;
@@ -33,7 +33,7 @@ export class View {
     this.day = new Daylight(r); this.scene.add(this.day.sun);
     this.frame = new Frame(r, this.q);
     this.avatars = []; this.solid = [];
-    this.rifle = new Rifle();
+    this.rifle = new Rifle(); this.carry = rifle;
     this.ready = false;
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -59,7 +59,7 @@ export class View {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, sunDir))'));
     dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
     this.fx = new Effects(scene, maps.noise3);
-    [this.soldier] = await Promise.all([loadModel('soldier').then(step), this.rifle.load().then(step)]);
+    [this.soldier] = await Promise.all([loadModel('soldier').then(step), this.rifle.load(this.carry).then(step)]);
     this.worn = gearMaterial({ contact: true }); this.rifle.light(this.day, scene.environment);
     this.day.castStatic(scene, new THREE.Box3(new THREE.Vector3(-42, -1, -30), new THREE.Vector3(42, 22, 30)), this.q.shadow);
     step();
@@ -79,6 +79,9 @@ export class View {
   }
 
   quality(name) { const q = QUALITY[name] ?? QUALITY.high; this.q = { ...q, textures: this.q.textures, shadow: this.q.shadow }; this.frame.quality(q); this.resize(); }
+
+  /** Which rifle everyone carries on this screen. */
+  arm(name) { this.carry = name; for (const a of [...this.avatars, this.self]) a?.hold(name); return this.rifle.use(name); }
 
   resize() {
     const w = innerWidth, h = innerHeight, r = this.renderer;
@@ -105,7 +108,7 @@ export class View {
   // ---- people
   avatar(i) {
     if (this.avatars[i]) return this.avatars[i];
-    const a = new Soldier(this.soldier, this.worn, { id: SHOWS });
+    const a = new Soldier(this.soldier, this.worn, { id: SHOWS }, this.carry);
     this.scene.add(a.g); return (this.avatars[i] = a);
   }
 
@@ -114,12 +117,14 @@ export class View {
     if (!s) { if (this.avatars[i]) this.avatars[i].g.visible = false; return; }
     const a = this.avatar(i);
     a.update(s, dt); a.g.visible = a.fall < 1 || !s.gone;
+    const c = this.camera, tall = 1.8 / (2 * Math.tan(c.fov * Math.PI / 360) * Math.max(0.5, a.g.position.distanceTo(c.position))) * this.renderer.domElement.height;      // pixels, scope and all
+    a.detail(tall > (a.full ? 420 : 480));
   }
 
   /** You, for your shadow only. */
   drawSelf(s, dt) {
     if (!this.soldier) return;
-    const a = (this.self ??= new Soldier(this.soldier, this.worn, { id: SHOWS, only: true }));
+    const a = (this.self ??= new Soldier(this.soldier, this.worn, { id: SHOWS, only: true }, this.carry));
     if (!a.g.parent) this.scene.add(a.g);
     a.g.visible = !!s; if (s) a.update(s, dt);
   }
@@ -127,7 +132,6 @@ export class View {
   hidePlayers(from = 0) { if (this.self) this.self.g.visible = false; for (let i = from; i < this.avatars.length; i++) if (this.avatars[i]) this.avatars[i].g.visible = false; }
 
   // ---- what a shot leaves
-  trail(from, to) { if (Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) > 0.3) this.fx?.trail(from, to); }
 
   /** How bright the air is at p: one ray toward the sun. */
   brightness(p) { return this.world?.clear(p.x, p.y, p.z, p.x + SUN.x * 60, p.y + SUN.y * 60, p.z + SUN.z * 60) === false ? 0.35 : 1; }
@@ -137,11 +141,11 @@ export class View {
     this.rifle.fired();
     if (!this.fx || ads > 0.6) return;
     const p = this.rifle.muzzle(this.camera);
-    this.fx.flash(p, p.clone().sub(this.camera.position).normalize(), this.brightness(p), 0.7);
+    this.fx.flash(p, p.clone().sub(this.camera.position).normalize(), 0.7);
   }
 
   /** Someone else's shot, seen from outside. */
-  flash(from, to) { const p = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(p).normalize(); p.addScaledVector(d, 1.0); this.fx?.flash(p, d, this.brightness(p), 1); }
+  flash(from, to) { const p = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(p).normalize(); p.addScaledVector(d, 1.0); this.fx?.flash(p, d, 1); }
 
   impact(at, n, mat) {
     if (!this.fx) return;
@@ -165,7 +169,7 @@ export class View {
     const r = this.renderer, c = this.camera;
     r.info.reset(); U.time.value += dt;
     c.updateMatrixWorld();
-    this.fx.update(dt, 2 * Math.tan(c.fov * Math.PI / 360) / r.domElement.height);
+    this.fx.update(dt);
     this.day.castPlayers(this.scene, this.self?.g.visible || this.avatars.some((a) => a?.g.visible));
     if (showRifle) this.rifle.follow(c);
     this.frame.render(this.scene, c, showRifle ? this.rifle : null);

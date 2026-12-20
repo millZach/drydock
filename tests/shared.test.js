@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../shared/world.js';
-import { SPAWNS, SOLIDS, TARGET_PATHS, QUAY, BRIDGE, solidTriangles } from '../shared/map.js';
+import { SPAWNS, SOLIDS, QUAY, BRIDGE, solidTriangles } from '../shared/map.js';
+import { pickSpawn } from '../shared/nav.js';
+import { Skirmish } from '../shared/bots.js';
 import { newPlayer, stepPlayer, spreadOf, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 import { BTN, DT, GUN, MOVE, TICK } from '../shared/config.js';
@@ -16,6 +18,7 @@ function run(p, secs, c) {
   for (let i = 0; i < Math.round(secs * TICK); i++) evs.push(stepPlayer(p, cmd(typeof c === 'function' ? c(i) : c), world));
   return evs;
 }
+const dice = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const eyeOf = (p) => [p.x, p.y + p.eye, p.z];
 
 test('every solid is closed and wound outward', () => {
@@ -55,13 +58,44 @@ test('players stand still where they spawn', () => {
   }
 });
 
-test('practice targets stand on something and do not walk through walls', () => {
-  for (const [a, b] of TARGET_PATHS) for (let i = 0; i <= 20; i++) {
-    const k = i / 20, x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
-    const g = world.ground(x, y + 1, z, 3);
-    assert.ok(g !== null && Math.abs(g - y) < 0.05, `floor at ${x},${z} is ${g}, path says ${y}`);
-    assert.ok(i === 0 || world.clear(a[0], a[1] + 1, a[2], x, y + 1, z), `path blocked at ${x},${z}`);
+test('the walkable map: every floor is on it, and every edge can really be walked by a player', () => {
+  const nav = world.nav, level = (y) => nav.nodes.filter((n) => Math.abs(n.y - y) < 0.05).length;
+  assert.ok(level(0) > 1500 && level(QUAY) > 450 && level(BRIDGE) > 90 && level(8.5) > 200, `${level(0)}, ${level(QUAY)}, ${level(BRIDGE)}, ${level(8.5)}`);
+  const r = dice(3);
+  for (let i = 0; i < 25; i++) {
+    const a = nav.nodes[Math.floor(r() * nav.nodes.length)], b = nav.nodes[Math.floor(r() * nav.nodes.length)], way = nav.route(a, b, (n, e) => (e.how === 2 ? 1e6 : 1)), p = at(a.x, a.y, a.z);
+    for (const [k, n] of way.entries()) {
+      if (k && a !== n && way[k - 1].to.find((e) => e.n === n.i).how === 2) break;                          // a jump: the bots' own test covers those
+      for (let t = 0; t < 120 && Math.hypot(n.x - p.x, n.z - p.z) > 0.3; t++) run(p, DT, { mz: 1, yaw: Math.atan2(p.x - n.x, p.z - n.z) });
+      assert.ok(Math.hypot(n.x - p.x, n.z - p.z) <= 0.3, `stuck at ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)} on the way to ${n.x},${n.y},${n.z}`);
+    }
   }
+});
+
+test('respawns: out of sight, not close, and never the same few places', () => {
+  const r = dice(5), seen = new Set(), eyes = [[2, 0, 6], [0.5, BRIDGE, 3], [-20, QUAY, 19.5], [33, 0, 0], [12, 8.5, 2]];
+  for (const [x, y, z] of eyes) for (let i = 0, last = []; i < 60; i++) {
+    const foe = { x, y, z, eye: MOVE.eye }, s = pickSpawn(world.nav, [foe], { last, rnd: r }); last = [...last, s].slice(-3);
+    assert.ok(!world.clear(x, y + foe.eye, z, s.x, s.y + 1.65, s.z) && !world.clear(x, y + foe.eye, z, s.x, s.y + 0.9, s.z), 'in plain sight');
+    assert.ok(Math.hypot(s.x - x, s.y - y, s.z - z) >= 18); seen.add(`${s.x},${s.y},${s.z}`);
+    const p = newPlayer(s); run(p, 0.5, {}); assert.ok(Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 0.02, 'does not stand still');
+  }
+  assert.ok(seen.size > 200, `${seen.size} places in 300 respawns`);
+});
+
+test('bots: they roam, fight each other and you, miss sometimes, and come back somewhere new', () => {
+  const g = new Skirmish(world, { rnd: dice(11) }), been = g.bots.map(() => new Set()), back = new Set(), idle = g.bots.map(() => 0); let shots = 0, hits = 0, among = 0, you = 0, longest = 0;
+  for (let i = 0; i < 240 * TICK; i++) {
+    for (const e of g.step()) {
+      if (e.shot) { shots++; if (e.shot.hit) hits++; }
+      if (e.kill) { if (e.kill.who.you) you++; else among++; }
+      if (e.spawn) back.add(`${e.spawn.at.x},${e.spawn.at.y},${e.spawn.at.z}`);
+    }
+    g.bots.forEach((b, k) => { if (b.p.dead) return; been[k].add(`${Math.round(b.p.x / 3)},${Math.round(b.p.y / 3)},${Math.round(b.p.z / 3)}`); idle[k] = Math.hypot(b.p.vx, b.p.vz) < 0.3 ? idle[k] + DT : 0; longest = Math.max(longest, idle[k]); });
+  }
+  assert.ok(among > 25, `${among} bots shot by bots in four minutes`); assert.ok(you > 2, `a player who stands still died ${you} times`);
+  assert.ok(hits / shots > 0.3 && hits / shots < 0.75, `${hits} of ${shots} shots hit`);
+  assert.ok(been.every((s) => s.size > 100), `places visited: ${been.map((s) => s.size)}`); assert.ok(back.size > 30, `${back.size} respawn places`); assert.ok(longest < 7, `one stood still for ${longest.toFixed(1)} s`);
 });
 
 test('speeds and jump height', () => {

@@ -33,7 +33,8 @@ if (process.argv.includes('--dev')) {
   vite = await createServer({ root, server: { middlewareMode: true, hmr: { server }, allowedHosts: ['.ts.net'] } });
 }
 
-const lobby = new Lobby(new World());
+const world = new World(); world.nav;                                   // worked out now, not during somebody's match
+const lobby = new Lobby(world);
 const clock = () => performance.now();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024, perMessageDeflate: false });
 server.on('upgrade', (req, socket, head) => {

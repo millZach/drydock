@@ -1,12 +1,12 @@
 // Frame times from the widest views in the dock. Run it with nothing else going.
-//   node tools/perf.mjs [--url ...] [--size 2560x1440] [--quality high] [--parts 1]
+//   node tools/perf.mjs [--url ...] [--size 2560x1440] [--quality high] [--rifle a] [--parts 1]
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const [width, height] = arg('size', '2560x1440').split('x').map(Number);
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 const page = await browser.newPage({ viewport: { width, height } });
-await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify({ quality: q })), arg('quality', 'high'));
+await page.addInitScript((s) => localStorage.setItem('drydock.settings', JSON.stringify(s)), { quality: arg('quality', 'high'), rifle: arg('rifle', 'a') });
 await page.goto(arg('url', 'http://127.0.0.1:5180'));
 await page.waitForFunction(() => window.drydock?.view.ready && !document.getElementById('find').disabled, null, { timeout: 90000 });
 await page.click('#range');
@@ -23,6 +23,7 @@ const out = await page.evaluate(async (parts) => {
   };
   const views = { crane: [0.3, 10, 14, 0.3, -0.25], lane: [33, 0, 6.2, 1.57, 0.02], hull: [12, 0, 2.2, 1.9, 0], wall: [9, 0, 7.6, 3.14, 0] }, res = {};
   g.tick = () => ({});
+  [[0, 0, 9.5], [17.5, 0, 10.5], [-17, 0, 13], [0.2, 10, 0], [-18, 4.5, 20]].forEach(([x, y, z], i) => { const b = g.bots.bots[i]; Object.assign(b.p, { x, y, z }); b.was = { ...b.p }; });      // the same crowd every time
   for (const [k, [x, y, z, yaw, pitch]] of Object.entries(views)) {
     Object.assign(g.p, { x, y, z, vx: 0, vy: 0, vz: 0 }); g.prev = { ...g.p }; g.yaw = yaw; g.pitch = pitch; await run(40, true);
     const a = await run(220, true); res[k] = { finishedMs: at(a, 0.5), p99: at(a, 0.99), calls: r.info.render.calls, ktris: Math.round(r.info.render.triangles / 1000) };
@@ -41,7 +42,7 @@ const out = await page.evaluate(async (parts) => {
     const paint = v.scene.children.filter((o) => o.isMesh && o.material.defines?.DECAL !== undefined); await cost('no painted marks', () => paint.forEach((o) => { o.visible = false; }), () => paint.forEach((o) => { o.visible = true; }));
     await cost('half the pixels', () => { v.q = { ...v.q, scale: 0.707 }; v.resize(); }, () => { v.q = { ...v.q, scale: 1 }; v.resize(); });
   }
-  return { gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', drawn: `${r.domElement.width}x${r.domElement.height}`, ...res };
+  return { rifle: v.rifle.name, gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', drawn: `${r.domElement.width}x${r.domElement.height}`, ...res };
 }, arg('parts', '0') === '1');
 console.log(JSON.stringify(out, null, 1));
 await browser.close();

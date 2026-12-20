@@ -12,16 +12,16 @@ const basis = (dir, pole) => { const p = pole.clone().addScaledVector(dir, -pole
 const FLAT = rot(0, 0, 0.35).multiply(rot(Math.PI / 2)).multiply(rot(0, 0, Math.PI / 2));   // a dropped rifle, on its side by a body on its back
 
 export class Soldier {
-  constructor(model, material, layer) {
-    this.g = new THREE.Group(); this.tilt = new THREE.Group(); this.g.add(this.tilt); this.gun = new THREE.Group();
+  constructor(model, material, layer, rifle) {
+    this.g = new THREE.Group(); this.tilt = new THREE.Group(); this.g.add(this.tilt); this.gun = new THREE.Group(); this.near = []; this.far = [];
     this.rest = Object.fromEntries(model.bones.map((b) => [b.name, V(...b.at)]));
     const bones = model.bones.map((b) => Object.assign(new THREE.Bone(), { name: b.name })); this.b = Object.fromEntries(bones.map((b) => [b.name, b])); this.tilt.add(...bones);
     this.skeleton = new THREE.Skeleton(bones, model.bones.map((b) => new THREE.Matrix4().makeTranslation(...b.at.map((v) => -v))));
     for (const m of model.meshes) {
-      if (m.decal) continue;
+      const far = m.name.endsWith('far'); if (m.decal || (m.skin && layer.only && !far)) continue;
       const o = m.skin ? new THREE.SkinnedMesh(m.geometry, material) : new THREE.Mesh(m.geometry, material);
-      if (m.skin) { o.bind(this.skeleton, new THREE.Matrix4()); o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.5); (this.skins ??= []).push(o); this.tilt.add(o); } else this.gun.add(o);
-      if (layer.only) o.layers.set(layer.id); else o.layers.enable(layer.id);
+      if (m.skin) { o.bind(this.skeleton, new THREE.Matrix4()); o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.5); (far ? this.far : this.near).push(o); this.tilt.add(o); } else { this.gun.add(o); (this.guns ??= {})[m.name.slice(-1)] = o; }
+      if (layer.only || far) o.layers.set(layer.id); else if (!m.skin) o.layers.enable(layer.id);       // shadows always come from the light version
     }
     this.tilt.add(this.gun);
     const r = this.rest, len = (a, b) => r[a].distanceTo(r[b]);
@@ -29,9 +29,14 @@ export class Soldier {
     // how each limb bone lies at rest: along the limb, with the joint's bending side
     const at = (a, b, pole) => basis(r[b].clone().sub(r[a]).normalize(), pole).invert();
     this.lie = {}; for (const s of ['L', 'R']) Object.assign(this.lie, { [`arm${s}`]: at(`arm${s}`, `fore${s}`, V(0, 0, 1)), [`fore${s}`]: at(`fore${s}`, `hand${s}`, V(0, 0, 1)), [`thigh${s}`]: at(`thigh${s}`, `shin${s}`, V(0, 0, -1)), [`shin${s}`]: at(`shin${s}`, `foot${s}`, V(0, 0, -1)) });
-    this.hands = handPoses(Object.fromEntries(Object.entries(model.at).map(([k, v]) => [k, V(...v)])));
-    this.reset();
+    this.grips = Object.fromEntries(Object.entries(model.at).map(([n, at]) => [n, handPoses(Object.fromEntries(Object.entries(at).map(([k, v]) => [k, V(...v)])))]));
+    this.hold(rifle); this.reset();
   }
+
+  /** Every stitch, or the version for someone small on the screen. */
+  detail(full) { if (this.full === full) return; this.full = full; for (const o of this.near) o.visible = full; for (const o of this.far) if (full) o.layers.disable(0); else o.layers.enable(0); }
+
+  hold(rifle) { this.hands = this.grips[rifle]; for (const [n, o] of Object.entries(this.guns)) o.visible = n === rifle; }
 
   reset() { this.fall = 0; this.phase = Math.random(); this.v = V(); this.air = 0; this.run = 0; this.slide = 0; this.was = null; }
 
@@ -42,6 +47,7 @@ export class Soldier {
     const d = b.clone().sub(a), L = Math.min(d.length(), l1 + l2 - 0.002), dir = d.normalize(), c = (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), p = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
     const m = a.clone().addScaledVector(dir, l1 * c).addScaledVector(p, l1 * Math.sqrt(Math.max(0, 1 - c * c))), e = a.clone().addScaledVector(dir, L);
     for (const [n, s, t] of [[up, a, m], [low, m, e]]) this.put(n, s, Q().setFromRotationMatrix(basis(t.clone().sub(s).normalize(), p).multiply(this.lie[n])));
+    this.put(up.replace('arm', 'elbow').replace('thigh', 'knee'), m, this.b[up].quaternion.clone().slerp(this.b[low].quaternion, 0.5));      // halfway, so the joint keeps its thickness
     return e;
   }
 

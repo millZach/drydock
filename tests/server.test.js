@@ -14,7 +14,7 @@ const person = (name) => { const w = { name, log: [], send: (m) => w.log.push(st
 function duel() {
   const a = person('A'), b = person('B');
   let ended = 0;
-  const m = new Match(world, [a, b], 0, () => ended++);
+  const m = new Match(world, [a, b], 0, () => ended++, () => 0);
   const g = { m, a, b, now: 0, seq: [0, 0], ended: () => ended };
   g.step = (n = 1, cmds = [{}, {}]) => {
     for (let i = 0; i < n; i++) {
@@ -99,7 +99,13 @@ test('respawn: after the delay, at full health, out of sight of the enemy', () =
   const [p, e] = g.m.sides.map(s => s.p);
   assert.equal(e.dead, 0); assert.equal(e.hp, LIFE.hp);
   assert.ok(!world.clear(p.x, p.y + p.eye, p.z, e.x, e.y + 1.5, e.z));
-  assert.ok(Math.hypot(p.x - e.x, p.z - e.z) > 30);
+  assert.ok(Math.hypot(p.x - e.x, p.z - e.z) >= 18);
+});
+
+test('a match starts from mirrored places, and not always the same ones', () => {
+  const starts = new Set();
+  for (let i = 0; i < 60; i++) { const [p, e] = new Match(world, [person('A'), person('B')], 0).sides.map((s) => s.p); assert.ok(p.x === -e.x && p.y === e.y && p.z === -e.z); starts.add(`${p.x},${p.y},${p.z}`); }
+  assert.ok(starts.size >= 8, `${starts.size} different starts`);
 });
 
 test('sending commands faster than time passes does not make you faster', () => {

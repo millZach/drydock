@@ -60,6 +60,13 @@ def mesh_arrays(ob, deps):
     tri = get(me.loop_triangles, 'loops', 3, np.int32)
     area = np.linalg.norm(np.cross(co[tri[:, 1]] - co[tri[:, 0]], co[tri[:, 2]] - co[tri[:, 0]]), axis=1)
     tri = tri[area > 1e-9]
+    soft = np.repeat(get(me.attributes['soft'].data, 'value', 1, np.int32), tot)[tri[:, 0]] > 0
+    if soft.any():                                                         # uneven triangles must not show as dents
+        t = tri[soft]; p = co[t]; fn = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); fn /= np.linalg.norm(fn, axis=1, keepdims=True)
+        key, back = np.unique(np.round(co[t.ravel()] / 1e-6).astype(np.int64), axis=0, return_inverse=True); out = np.zeros((len(key), 3)); back = back.reshape(-1, 3)
+        for i in range(3):
+            a, b = p[:, (i + 1) % 3] - p[:, i], p[:, (i + 2) % 3] - p[:, i]; w = np.arccos(np.clip((a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-15), -1, 1)); np.add.at(out, back[:, i], fn * w[:, None])
+        no = no.copy(); no[t.ravel()] = out[back.ravel()] / np.maximum(np.linalg.norm(out[back.ravel()], axis=1, keepdims=True), 1e-12)
     ob.evaluated_get(deps).to_mesh_clear()
     return co, no, np.repeat(axis, tot), np.repeat(part, tot), col[:, 0], col[:, 1], mat, np.zeros(len(co)), tri
 
@@ -77,9 +84,9 @@ def refine(me, longest):
     bm.to_mesh(me); bm.free()
 
 
-def openness(co, no, tri, reach, rays=40):
+def openness(co, no, tri, reach, at=slice(None), rays=40):
     """How open each corner is, for crevice shading: rays over the hemisphere, near hits count most."""
-    tree = BVHTree.FromPolygons(co.tolist(), tri.tolist())
+    tree = BVHTree.FromPolygons(co.tolist(), tri.tolist()); co, no = co[at], no[at]
     key, first, back = np.unique(np.round(np.column_stack([co / 2e-5, no / 0.08])).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     ball = [(math.sqrt(1 - z * z) * math.cos(i * 2.399963), math.sqrt(1 - z * z) * math.sin(i * 2.399963), z) for i in range(rays) for z in [math.sqrt(1 - (i + 0.5) / rays)]]
     out = np.empty(len(first))
@@ -135,12 +142,18 @@ def paint(marks, arrays):
     return (q[:, 3:6], nn, k[:, 4], k[:, 5], q[:, 9], q[:, 10], k[:, 6], np.ones(len(q)), np.arange(len(q)).reshape(-1, 3)), uv
 
 
-def skin(co, part, binds):
-    """Two bones per corner, asked of each part's own rule."""
-    key, first, back = np.unique(np.column_stack([np.round(co / 1e-5).astype(np.int64), part]), axis=0, return_index=True, return_inverse=True)
-    r = np.array([binds[int(part[i])](Vector(co[i])) for i in first])[back.ravel()]
-    w = np.round(r[:, 2] * 255)
-    return np.column_stack([r[:, 0], r[:, 1], 0 * w, 0 * w, 255 - w, w, 0 * w, 0 * w])
+def person(dress, raw, binds, bodies, count, reach):
+    """Kit and clothes as one skinned mesh at rest: arrays, bones. Shaded in the stance, where cloth lies as it is worn.
+    bodies: object name -> arrays at rest. raw: things already in the stance (see soldier.raw)."""
+    got = [dress.wear(a, binds[label], count) for label, a in bodies.items()]; rows = [(*a, b8, p, n) for a, b8, p, n in got]
+    for i, r in enumerate(raw):
+        b8 = dress.bones(r['w']); p, n = dress.rest(r['p'], r['n'], b8); q = r['q']; one = np.ones(len(p), int); tri = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+        rows.append((p, n, np.abs(n).argmax(1), one * (250 - i), r['wear'], r['grime'], one * NAMES.index(r['mat']), 0.0 * one, tri, b8, r['p'], r['n']))
+    start = np.cumsum([0] + [len(r[0]) for r in rows[:-1]]); tri = np.concatenate([r[8] + o for r, o in zip(rows, start)]); *a, _, b8, p, n = [np.concatenate([r[i] for r in rows]) for i in range(12)]
+    limb = sum((b8[:, 4:] * np.isin(b8[:, :4], arm)).sum(1).astype(int) // 150 * (i + 1) for i, arm in enumerate(dress.arms)); face = limb[tri].max(1)
+    for i in range(3):                                                     # arms move: they must not leave their shadow on the chest, nor it on them
+        at = np.nonzero(limb == i)[0]; a[7][at] = openness(p, n, tri[face == i], reach, at)
+    return (*a, tri), b8
 
 
 def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None):
@@ -173,27 +186,32 @@ def split(tri, centers, count):
 def export(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     extra = importlib.import_module(name).build() or {}
-    binds = extra.pop('bind', {}); fine = 0.5 if extra.pop('coarse', 0) else 0.22
+    binds, worn, dress = extra.pop('bind', {}), extra.pop('worn', {}), extra.pop('dress', None); fine = 0.5 if extra.pop('coarse', 0) else 0.22
     if extra.get('gear'):
         for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
             refine(ob.data, extra['gear'] * fine)
     deps = bpy.context.evaluated_depsgraph_get()
-    blobs, meshes, off, total = [], [], 0, 0
-    for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
-        a = mesh_arrays(ob, deps)
-        if extra.get('gear'):                                              # its crevice shading lives in the vertices
+    blobs, meshes, off, total, bodies = [], [], 0, 0, {}
+    for ob in [o for o in bpy.data.objects if o.type == 'MESH'] + list(worn):
+        if ob in worn:                                                     # last: everything worn, as one
+            a, b8 = person(dress, worn[ob][1], binds, {n: bodies[n] for n in worn[ob][0]}, len(extra['bones']), extra['gear'])
+        elif ob.name in binds:
+            bodies[ob.name] = mesh_arrays(ob, deps); continue
+        else:
+            a, b8 = mesh_arrays(ob, deps), None
+        if extra.get('gear') and b8 is None:                                              # its crevice shading lives in the vertices
             a = (*a[:-2], openness(a[0], a[1], a[-1], extra['gear']), a[-1])
-        jobs = [(ob.name, a, None)]
-        marks = json.loads(ob.get('marks', '[]'))
+        jobs = [(ob if b8 is not None else ob.name, a, None)]
+        marks = [] if b8 is not None else json.loads(ob.get('marks', '[]'))
         if marks and (p := paint(marks, a)):
             jobs.append((ob.name + ' marks', *p))
         for label, a, uv in jobs:
             for piece in split(a[-1], lambda t: a[0][t].mean(1), lambda t: len(np.unique(t))):
                 used, idx = np.unique(piece, return_inverse=True)
-                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], skin(a[0][used], a[3][used], binds[label]) if label in binds else None)
+                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used])
                 vb, ib = v.tobytes(), t.astype('<u2').tobytes()
                 ib += b'\0' * (-len(ib) % 4)
-                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({'skin': 1} if label in binds else {})})
+                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
                 blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
     head = json.dumps({'materials': NAMES, 'meshes': meshes, **extra}, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)

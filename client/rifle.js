@@ -1,4 +1,4 @@
-// The rifle in your hands: model from art/rifle.py, moved by springs and short timelines. It is drawn after the dock
+// The rifle in your hands: models from art/rifle_a.py, rifle_b.py and hands.py, moved by springs and short timelines. It is drawn after the dock
 // with its own lens, but stands at your eye in the real scene, so the dock's sun, shade and sky fall on it.
 import * as THREE from 'three';
 import { GUN, MOVE } from '../shared/config.js';
@@ -10,15 +10,16 @@ const SIGHT_Y = 0.085, BOLT_TRAVEL = 0.085;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 /** Where a hand sits: turn it, then bring the point `hold` of the hand to `at` on the rifle. */
 const pose = (at, q, hold) => ({ p: at.clone().sub(hold.clone().applyQuaternion(q)), q });
-export function handPoses({ grip, fore, mag, bolt }) {
+export function handPoses({ grip, fore, magGrip, knob }) {
   return {
     grip: pose(grip, E(-0.20, 0.20, 0.04), V(-0.030, 0.000, -0.094)),
-    knob: pose(bolt.clone().add(V(0.066, -0.054, 0.039)), E(0.42, 0.34, 0.10), V(-0.030, -0.002, -0.100)),
-    cradle: pose(fore, E(0.34, -0.62, Math.PI / 2 - 0.04), V(0.0150, 0.002, -0.070)),
-    mag: pose(mag.clone().add(V(0, -0.082, 0.004)), E(0.30, -0.35, Math.PI / 2 - 0.35), V(0.020, 0.002, -0.070)),
+    knob: pose(knob, E(0.42, 0.34, 0.10), V(-0.030, -0.002, -0.100)),
+    cradle: pose(fore, E(0.145, -0.785, 1.574), V(0.0191, 0.0062, -0.0582)),
+    mag: pose(magGrip, E(0.30, -0.35, Math.PI / 2 - 0.35), V(0.020, 0.002, -0.070)),
   };
 }
-const ELBOW = { right: V(0.17, -0.36, 0.40), left: V(-0.23, -0.40, 0.10) };
+const MOVING = ['body', 'barrel', 'bolt', 'mag', 'round'];
+const ELBOW = { right: V(0.17, -0.36, 0.40), left: V(-0.20, -0.26, 0.36) };            // the left one is measured from the fore-end: low and behind, so hand and forearm run in one line
 
 export class Rifle {
   constructor() {
@@ -31,27 +32,34 @@ export class Rifle {
     this.cases = []; this.wasBack = 0;
   }
 
-  async load() {
-    const m = this.model = await loadModel('rifle'), solid = gearMaterial(), paint = gearMaterial({ decal: true });
-    this.parts = {}; this.at = Object.fromEntries(Object.entries(m.at).map(([k, v]) => [k, V(...v)]));
-    for (const g of m.meshes) {
-      const name = g.name.replace(/ marks$/, ''), part = (this.parts[name] ??= new THREE.Group());
-      part.add(Object.assign(new THREE.Mesh(g.geometry, g.decal ? paint : solid), { renderOrder: g.decal ? 2 : 0 }));
-    }
-    const P = this.parts, R = this.root;
-    for (const k of ['body', 'barrel', 'bolt', 'mag', 'round']) { R.add(P[k]); if (this.at[k]) P[k].position.copy(this.at[k]); }
-    P.round.position.set(0, this.at.bolt.y - 0.010, 0);
-    this.right = this.arm(P['arm right'], [P['hand grip'], P['hand bolt']]); this.left = this.arm(P['arm left'], [P['hand cradle']]);
-    this.poses = handPoses(this.at);
+  group(model) {
+    const out = {};
+    for (const g of model.meshes) (out[g.name.replace(/ marks$/, '')] ??= new THREE.Group()).add(Object.assign(new THREE.Mesh(g.geometry, g.decal ? this.paint : this.solid), { renderOrder: g.decal ? 2 : 0 }));
+    return out;
+  }
+
+  async load(name) {
+    this.solid = gearMaterial(); this.paint = gearMaterial({ decal: true });
+    const [hands] = await Promise.all([loadModel('hands'), this.use(name)]), H = this.group(hands);
+    this.right = this.arm(H['arm right'], [H['hand grip'], H['hand bolt']]); this.left = this.arm(H['arm left'], [H['hand cradle']]);
+  }
+
+  /** Put another rifle in these hands. The last one asked for wins, whatever order they arrive in. */
+  async use(name) {
+    this.name = name; const m = await loadModel(`rifle_${name}`); if (this.name !== name) return;
+    for (const k of MOVING) { const p = this.parts?.[k]; if (p) { this.root.remove(p); p.traverse((o) => o.geometry?.dispose()); } }
+    this.parts = this.group(m); this.at = Object.fromEntries(Object.entries(m.at).map(([k, v]) => [k, V(...v)]));
+    for (const k of MOVING) { this.root.add(this.parts[k]); if (this.at[k]) this.parts[k].position.copy(this.at[k]); }
+    this.parts.round.position.set(0, this.at.bolt.y - 0.010, 0); this.poses = handPoses(this.at);
   }
 
   /** A hand with its sleeve: the hand takes a pose, the sleeve points at the elbow. */
   arm(sleeve, hands) { const hand = new THREE.Group(); hand.add(...hands); this.root.add(hand, sleeve); return { hand, hands, sleeve }; }
 
-  place(arm, p, q, elbow) {
+  place(arm, p, q, elbow, lean) {
     arm.hand.position.copy(p); arm.hand.quaternion.copy(q);
     // a wrist only bends so far: the sleeve leaves along the hand and leans toward the elbow
-    const z = V(0, 0, 1).applyQuaternion(q), to = elbow.clone().sub(p).normalize(); z.lerp(to, 0.42).normalize();
+    const z = V(0, 0, 1).applyQuaternion(q), to = elbow.clone().sub(p).normalize(); z.lerp(to, lean).normalize();
     const y = V(0, 1, 0).applyQuaternion(q), x = y.cross(z).normalize();
     arm.sleeve.position.copy(p).addScaledVector(V(0, 0, 1).applyQuaternion(q), 0.03).addScaledVector(z, -0.03); arm.sleeve.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
   }
@@ -76,7 +84,7 @@ export class Rifle {
   }
 
   update(dt, p, look) {
-    if (!this.parts) return;
+    if (!this.parts || !this.right) return;
     const on = ease(0, 0.64, p.ads), t = GUN.bolt - p.bolt, r = p.reload > 0 ? GUN.reload - p.reload : -1;
     const speed = Math.hypot(p.vx, p.vz), moving = p.ground ? Math.min(1, speed / MOVE.sprint) : 0;
     this.walk += dt * (4 + speed * 1.15);
@@ -120,9 +128,9 @@ export class Rifle {
     const G = this.poses, knob = G.knob.p.clone().sub(A.bolt).applyAxisAngle(V(0, 0, 1), P.bolt.rotation.z).add(A.bolt).add(V(0, 0, P.bolt.position.z));
     const rp = G.grip.p.clone().lerp(knob, work).add(V(0.035, 0.0, 0.03).multiplyScalar(4 * work * (1 - work))), rq = G.grip.q.clone().slerp(E(0, 0, P.bolt.rotation.z).multiply(G.knob.q), work);
     this.right.hands[0].visible = work < 0.5; this.right.hands[1].visible = work >= 0.5;
-    this.place(this.right, rp, rq, ELBOW.right);
+    this.place(this.right, rp, rq, ELBOW.right, 0.42);
     const magHand = G.mag.p.clone().add(P.mag.position).sub(A.mag);
-    this.place(this.left, G.cradle.p.clone().lerp(magHand, reach).add(V(-0.05, -0.03, 0).multiplyScalar(4 * reach * (1 - reach))), G.cradle.q.clone().slerp(G.mag.q, reach), ELBOW.left);
+    this.place(this.left, G.cradle.p.clone().lerp(magHand, reach).add(V(-0.05, -0.03, 0).multiplyScalar(4 * reach * (1 - reach))), G.cradle.q.clone().slerp(G.mag.q, reach), ELBOW.left.clone().add(A.fore).add(V(-0.05, -0.08, 0.16).multiplyScalar(reach)), 0.7);
 
     const free = 1 - on, bob = moving * free, w = this.walk;
     const x = 0.150 * free + Math.cos(w) * 0.011 * bob - this.sprint * 0.05 + this.lag.x * free - work * 0.075;

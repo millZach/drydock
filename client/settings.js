@@ -5,6 +5,7 @@ export const FIELDS = [
   { k: 'scopeSens', label: 'Scoped sensitivity', min: 0.3, max: 2, step: 0.05, def: 1 },
   { k: 'padSens', label: 'Stick sensitivity', min: 0.4, max: 2.5, step: 0.05, def: 1 },
   { k: 'fov', label: 'Field of view', min: 70, max: 110, step: 1, def: 90 },
+  { k: 'rifle', label: 'Rifle', options: ['a', 'b'], def: 'a' },
   { k: 'quality', label: 'Graphics', options: ['high', 'medium', 'low'], def: 'high' },
   { k: 'volume', label: 'Volume', min: 0, max: 1, step: 0.05, def: 0.7 },
   { k: 'assist', label: 'Controller aim assist', def: true },
@@ -17,7 +18,7 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* private window */ }
 
 export const settings = { name: '', ...defaults };
-for (const k of Object.keys(settings)) if (typeof saved[k] === typeof settings[k]) settings[k] = saved[k];
+for (const k of Object.keys(settings)) if (typeof saved[k] === typeof settings[k] && (FIELDS.find(f => f.k === k)?.options?.includes(saved[k]) ?? true)) settings[k] = saved[k];
 
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window */ }

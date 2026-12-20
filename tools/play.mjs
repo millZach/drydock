@@ -2,14 +2,14 @@
 //   node tools/play.mjs [--url http://127.0.0.1:5180] [--lag 100] [--jitter 20]
 // Walking and clicking are real input. Only the aim is computed, by turning the view toward the enemy
 // as drawn on that player's screen, which is what a very good player would do.
-import { browser, check, done, get, player, problems, shot, snipe, until, walk } from './lib.mjs';
+import { browser, calm, check, done, get, player, problems, shot, snipe, until, walk, walkTo } from './lib.mjs';
 
 try {
   // ---- one player: lobby, practice, the rifle, movement
   const a = await player('Rook');
   await shot(a, '01-lobby');
   await a.click('#range');
-  await until(a, () => drydock.input.locked && drydock.game.live);
+  await until(a, () => drydock.input.locked && drydock.game.live); await calm(a);
   await until(a, () => performance.now() - drydock.input.lockedAt > 100);
   // the pointer is read raw, so someone moving the real mouse shows up here too: compare totals
   await get(a, () => { const g = drydock.game; window.turn = { yaw: g.yaw, dx: 0 }; addEventListener('mousemove', (e) => { window.turn.dx += e.movementX; }); });
@@ -63,7 +63,7 @@ try {
     const at = await Promise.all([a, b].map((p) => get(p, () => { const q = drydock.game.p; return { x: q.x, y: q.y, z: q.z }; })));
     return at;
   };
-  await Promise.all([walk(a, [[31.6, 5.5], [26, 6.3], [2, 6]]), walk(b, [[-31.6, -5.5], [-26, -6.3], [-2, -6]])]);
+  await Promise.all([walkTo(a, 2, 6), walkTo(b, -2, -6)]);
   for (const p of [a, b]) await until(p, () => Math.hypot(drydock.game.p.vx, drydock.game.p.vz) < 0.01);
   const mid = await there();
   await until(a, (m) => Math.hypot(drydock.game.foe.x - m.x, drydock.game.foe.z - m.z) < 0.05, mid[1], 2000).catch(() => {});

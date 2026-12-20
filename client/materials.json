@@ -41,7 +41,7 @@
     "lamp": { "base": "green_metal_rust", "under": "dirty_concrete", "tint": "#e6e2d6", "keep": 0.0, "rust": 0.1, "wear": 0.0, "rough": 0.3, "metal": 0 }
   },
   "gear": {
-    "cerakote": {"color": "#4a4f43", "rough": 0.56, "metal": 0, "kind": "plain", "bump": 0.35, "scale": 900, "worn": "#8b8c88", "wornRough": 0.36, "wornMetal": 1, "wear": 0.55, "dirt": 0.5},
+    "cerakote": {"color": "#3a3d3d", "rough": 0.56, "metal": 0.25, "kind": "plain", "bump": 0.14, "scale": 1900, "worn": "#9a9b98", "wornRough": 0.36, "wornMetal": 1, "wear": 0.55, "dirt": 0.5},
     "anodized": {"color": "#1d1f21", "rough": 0.44, "metal": 0.2, "kind": "plain", "bump": 0.2, "scale": 900, "worn": "#83868a", "wornRough": 0.35, "wornMetal": 1, "wear": 0.42, "dirt": 0.45},
     "scope_black": {"color": "#141517", "rough": 0.4, "metal": 0.15, "kind": "plain", "bump": 0.16, "scale": 1100, "worn": "#70747a", "wornRough": 0.34, "wornMetal": 1, "wear": 0.34, "dirt": 0.4},
     "steel_gear": {"color": "#8f8c86", "rough": 0.33, "metal": 1, "kind": "brushed", "bump": 0.22, "scale": 700, "worn": "#b9b6ae", "wornRough": 0.25, "wornMetal": 1, "wear": 0.6, "dirt": 0.75},
@@ -58,12 +58,19 @@
     "glove": {"color": "#5d5646", "rough": 0.88, "metal": 0, "kind": "weave", "bump": 0.6, "scale": 1500, "worn": "#7d7563", "wornRough": 0.88, "wornMetal": 0, "wear": 0.22, "dirt": 0.5},
     "leather": {"color": "#3a3128", "rough": 0.66, "metal": 0, "kind": "leather", "bump": 0.16, "scale": 2600, "worn": "#5a4c3c", "wornRough": 0.6, "wornMetal": 0, "wear": 0.16, "dirt": 0.35},
     "webbing": {"color": "#2c2e2c", "rough": 0.88, "metal": 0, "kind": "weave", "bump": 1.4, "scale": 1100, "worn": "#474945", "wornRough": 0.85, "wornMetal": 0, "wear": 0.4, "dirt": 0.45},
-    "cloth": {"color": "#55594b", "rough": 0.9, "metal": 0, "kind": "weave", "bump": 0.55, "scale": 1700, "worn": "#74776a", "wornRough": 0.9, "wornMetal": 0, "wear": 0.3, "dirt": 0.5, "camo": 0.85},
+    "cloth": {"color": "#968a6c", "rough": 0.9, "metal": 0, "kind": "weave", "bump": 0.55, "scale": 1700, "worn": "#a39a80", "wornRough": 0.9, "wornMetal": 0, "wear": 0.3, "dirt": 0.5, "camo": 1.0},
     "cloth_dark": {"color": "#2d3238", "rough": 0.9, "metal": 0, "kind": "weave", "bump": 0.55, "scale": 1700, "worn": "#4a5057", "wornRough": 0.9, "wornMetal": 0, "wear": 0.3, "dirt": 0.5},
-    "cordura": {"color": "#3c4036", "rough": 0.84, "metal": 0, "kind": "weave", "bump": 0.9, "scale": 1200, "worn": "#5c6053", "wornRough": 0.85, "wornMetal": 0, "wear": 0.5, "dirt": 0.5},
-    "helmet": {"color": "#4b5044", "rough": 0.72, "metal": 0, "kind": "stipple", "bump": 0.45, "scale": 1100, "worn": "#8d8f84", "wornRough": 0.6, "wornMetal": 0, "wear": 0.6, "dirt": 0.6},
-    "visor": {"color": "#4a3620", "rough": 0.05, "metal": 0, "kind": "lens", "bump": 0, "scale": 1, "worn": "#120c06", "wornRough": 0.06, "wornMetal": 0, "wear": 0, "dirt": 0.12},
-    "skin": {"color": "#a97455", "rough": 0.55, "metal": 0, "kind": "leather", "bump": 0.35, "scale": 500, "worn": "#a97455", "wornRough": 0.55, "wornMetal": 0, "wear": 0, "dirt": 0.3},
-    "signal": {"color": "#b4481d", "rough": 0.6, "metal": 0, "kind": "weave", "bump": 0.8, "scale": 600, "worn": "#c8704a", "wornRough": 0.7, "wornMetal": 0, "wear": 0.3, "dirt": 0.5}
+    "kit": {"color": "#6a6149", "rough": 0.88, "metal": 0, "kind": "weave", "bump": 0.8, "scale": 1250, "worn": "#8d8468", "wornRough": 0.9, "wornMetal": 0, "wear": 0.4, "dirt": 0.45},
+    "helmet": {"color": "#6f6750", "rough": 0.72, "metal": 0, "kind": "stipple", "bump": 0.22, "scale": 2100, "worn": "#9a9480", "wornRough": 0.6, "wornMetal": 0, "wear": 0.6, "dirt": 0.6},
+    "visor": {"color": "#33261a", "rough": 0.05, "metal": 0, "kind": "lens", "bump": 0, "scale": 1, "worn": "#120c06", "wornRough": 0.06, "wornMetal": 0, "wear": 0, "dirt": 0.12},
+    "skin": {"color": "#a5816b", "rough": 0.55, "metal": 0, "kind": "leather", "bump": 0.35, "scale": 500, "worn": "#a5816b", "wornRough": 0.55, "wornMetal": 0, "wear": 0, "dirt": 0.3},
+    "signal": {"color": "#b4481d", "rough": 0.6, "metal": 0, "kind": "weave", "bump": 0.8, "scale": 600, "worn": "#c8704a", "wornRough": 0.7, "wornMetal": 0, "wear": 0.3, "dirt": 0.5},
+    "anod_orange": {"color": "#a8431f", "rough": 0.36, "metal": 0.55, "kind": "plain", "bump": 0.15, "scale": 800, "worn": "#c9a08c", "wornRough": 0.3, "wornMetal": 1, "wear": 0.45, "dirt": 0.4},
+    "fibreglass": {"color": "#69777c", "rough": 0.52, "metal": 0, "kind": "plain", "bump": 0.12, "scale": 2300, "worn": "#8f999b", "wornRough": 0.45, "wornMetal": 0, "wear": 0.3, "dirt": 0.35},
+    "strap": {"color": "#73694f", "rough": 0.86, "metal": 0, "kind": "weave", "bump": 1.2, "scale": 1000, "worn": "#968c70", "wornRough": 0.88, "wornMetal": 0, "wear": 0.4, "dirt": 0.45},
+    "boot": {"color": "#8d7553", "rough": 0.92, "metal": 0, "kind": "leather", "bump": 0.22, "scale": 1500, "worn": "#a89270", "wornRough": 0.9, "wornMetal": 0, "wear": 0.35, "dirt": 0.6},
+    "knit": {"color": "#756a50", "rough": 0.95, "metal": 0, "kind": "weave", "bump": 1.1, "scale": 900, "worn": "#8f846a", "wornRough": 0.95, "wornMetal": 0, "wear": 0.2, "dirt": 0.4},
+    "headset": {"color": "#5d5a45", "rough": 0.6, "metal": 0, "kind": "plain", "bump": 0.4, "scale": 700, "worn": "#7b7861", "wornRough": 0.5, "wornMetal": 0, "wear": 0.4, "dirt": 0.5},
+    "eye": {"color": "#c4b8ac", "rough": 0.08, "metal": 0, "kind": "plain", "bump": 0, "scale": 1, "worn": "#2b1a0e", "wornRough": 0.06, "wornMetal": 0, "wear": 1, "dirt": 0.1}
   }
 }

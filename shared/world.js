@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { SOLIDS, solidTriangles } from './map.js';
+import { Nav } from './nav.js';
 
 const _seg = new THREE.Line3();
 const _box = new THREE.Box3();
@@ -27,6 +28,9 @@ export class World {
     this.bvh = new MeshBVH(g);      // adds an index, so triangle order must be read back through it
     this.index = g.index.array;
   }
+
+  /** Where people can stand and walk. Takes about half a second to work out, so ask once while loading. */
+  get nav() { return (this.ways ??= new Nav(this)); }
 
   /**
    * Push a capsule out of the geometry. `lo`/`hi` are the end points of its core segment and are

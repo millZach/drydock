@@ -2,6 +2,7 @@
 // was looking and which moment of the enemy it had on screen.
 import { BTN, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
 import { SPAWNS } from '../shared/map.js';
+import { pickSpawn } from '../shared/nav.js';
 import { newPlayer, stepPlayer } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 
@@ -30,8 +31,8 @@ export function cleanCmd(c, lastSeq) {
 
 export class Match {
   /** `people` is two { name, send(msg) }. `onEnd(match)` fires once, when the result is in. */
-  constructor(world, people, now, onEnd) {
-    this.world = world;
+  constructor(world, people, now, onEnd, rnd = Math.random) {
+    this.world = world; this.rnd = rnd;
     this.onEnd = onEnd;
     this.phase = 'count';
     this.liveAt = now + MATCH.countdown * 1000;
@@ -39,9 +40,10 @@ export class Match {
     this.tickNo = 0;
     this.sides = people.map((who, i) => ({
       who, i, queue: [], last: 0, tokens: BURST, history: [], yaw: 0, pitch: 0,
-      kills: 0, shots: 0, hits: 0, heads: 0, respawnAt: 0, p: null, dirty: true,
+      kills: 0, shots: 0, hits: 0, heads: 0, respawnAt: 0, p: null, dirty: true, came: [],
     }));
-    this.sides.forEach((s) => this.spawn(s, SPAWNS[s.i][1], now, true));
+    const at = Math.floor(rnd() * SPAWNS[0].length), flip = rnd() < 0.5 ? 0 : 1;                          // mirror images of each other, so neither has the better start
+    this.sides.forEach((s) => this.spawn(s, SPAWNS[s.i ^ flip][at], now, true));
     this.sides.forEach((s) => s.who.send({
       t: 'start', you: s.i, names: people.map(w => w.name), spawn: s.spawnAt,
       now, liveAt: this.liveAt, endAt: this.endAt, kills: MATCH.kills,
@@ -63,16 +65,11 @@ export class Match {
     if (!quiet) this.all({ t: 'spawn', who: s.i, at });
   }
 
-  /** The spawn the enemy can't see that is farthest from them. Either end may be used. */
+  /** Anywhere the enemy can't see, at random, so nobody can wait at the right door. */
   pickSpawn(s) {
-    const e = this.other(s).p;
-    let best = null, bestScore = -Infinity;
-    for (const at of SPAWNS.flat()) {
-      const seen = !e.dead && this.world.clear(e.x, e.y + e.eye, e.z, at.x, at.y + 1.5, at.z);
-      const score = Math.hypot(at.x - e.x, at.y - e.y, at.z - e.z) - (seen ? 1000 : 0);
-      if (score > bestScore) { bestScore = score; best = at; }
-    }
-    return best;
+    const e = this.other(s).p, at = pickSpawn(this.world.nav, e.dead ? [] : [e], { last: s.came, rnd: this.rnd });
+    s.came.push(at); if (s.came.length > 3) s.came.shift();
+    return at;
   }
 
   receive(who, cmds) {

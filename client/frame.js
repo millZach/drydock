@@ -1,5 +1,5 @@
 // One frame: depth, contact shadows, the HDR picture with multisampling, the rifle over it, glow, and the grade.
-// Layer 0 is solid things. Layer 1 is what must not cast contact shadows: sky, painted marks, smoke, trails.
+// Layer 0 is solid things. Layer 1 is what must not cast contact shadows: sky, painted marks, dust, flashes.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { U } from './light.js';

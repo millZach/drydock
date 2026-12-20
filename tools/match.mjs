@@ -1,25 +1,19 @@
 // A whole match to the kill limit against a player who never stands still, then a rematch.
 // Reports how many shots aimed at a head on the shooter's screen the server agreed were head shots.
-//   node tools/match.mjs [--url ...] [--lag 100] [--jitter 20]
-import { LAG, check, done, get, player, problems, shot, snipe, until, walk } from './lib.mjs';
+//   node tools/match.mjs [--url ...] [--lag 100] [--jitter 20] [--far http://127.0.0.1:9333]   (far: the second player's browser is on another computer)
+import { LAG, check, done, farPlayer, get, player, problems, shot, snipe, until, walkTo } from './lib.mjs';
 
-const spot = (p) => get(p, () => { const q = drydock.game.p; return { x: q.x, y: q.y, z: q.z }; });
-/** From any spawn to the gap amidships, on whichever side of the ship it starts. */
-async function toGap(p, stopX) {
-  const { x, y, z } = await spot(p), sx = Math.sign(x), sz = Math.sign(z) || 1;
-  await walk(p, [...(y > 2 ? [[sx * 33, sz * 14]] : []), [sx * 31.2, sz * 4.4], [sx * 26.5, sz * 4.4], [sx * 23.5, sz * 6.1], [sx * stopX, sz * 6]]);
-}
 try {
-  const [a, b] = [await player('Rook'), await player('Kestrel')];
+  const [a, b] = [await player('Rook'), await farPlayer('Kestrel')];
   for (const p of [a, b]) await p.click('#find');
   for (const p of [a, b]) await until(p, () => drydock.game.mode === 'match' && drydock.game.live && !drydock.game.frozen());
   const limit = await get(a, () => drydock.game.limit);
-  await toGap(a, 1.5);
+  await walkTo(a, 1.5, 6);
   const got = { head: 0, body: 0, miss: 0 };
   let kills = 0, shots = 0, agreed = 0;
   while (kills < limit && shots < 40) {
     await until(b, () => drydock.game.p.dead === 0 && drydock.game.live);
-    await toGap(b, 1.5);
+    await walkTo(b, -1.5, -6);
     let on = true;
     const strafe = (async () => { while (on) for (const k of ['KeyD', 'KeyA']) { await b.keyboard.down(k); await b.waitForTimeout(280 + Math.random() * 160); await b.keyboard.up(k); } })();
     for (let tries = 0; tries < 6; tries++) {

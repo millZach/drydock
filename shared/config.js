@@ -36,7 +36,7 @@ export const MOVE = {
 /** Sprint, then crouch: a burst that bleeds off, and a low profile while it lasts. */
 export const SLIDE = { speed: 10, time: 0.75, cooldown: 0.45, friction: 5.2 };
 
-/** A shot fired in the air throws you the other way. It costs a round and leaves a trail. */
+/** A shot fired in the air throws you the other way. It costs a round. */
 export const RECOIL_JUMP = { kick: 7.2, maxUp: 10.5 };
 
 export const GUN = {

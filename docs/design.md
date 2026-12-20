@@ -2,8 +2,7 @@
 
 ## Decided by Zach (2026-12-19)
 
-- 1v1 sniper FPS. Sniping like MW2 and like Halo 3. Multiplayer. One rifle and at least one high
-  quality map in the first slice: fast paced, but it takes actual skill.
+- 1v1 sniper FPS. Sniping like MW2 and like Halo 3. Multiplayer. At least one high quality map in the first slice: fast paced, but it takes actual skill.
 - One head shot kills, or two body shots. No MW2-style chest kills.
 - Mouse and controller both, tuned for mouse first. Controller aim assist is in the first version.
 - A realistic dry dock in hard daylight. The ship's hull splits the lanes, the gantry crane is the
@@ -15,12 +14,16 @@
 - **The finished game is expected to be AAA quality.** The grey blocks were stand-ins.
 - The whole map and the rifle go to final quality now, in Three.js, not one corner first. Heavy
   Blender work runs on the laptop or Forge, whichever has more memory free. No Colab.
+- Rifle concept C was built first and Zach turned it down. Concepts A and B are both in the game, as a choice in
+  Settings. They handle and shoot the same; only the look differs. The choice changes every rifle on that player's
+  own screen, the opponent's too. The pictures are in `art/rifle/concepts`.
+- No smoke from a shot. It hung in the air too long and was not needed.
+- Hands hold the rifle the way Battlefield 4 and Modern Warfare (2019) show it: the wrist nearly straight, the
+  forearm coming up from below and behind.
+- The soldier has to look like a real person in real clothes.
+- Practice is a fight, not a shooting range: bots shoot at each other and at you and go where they like. Nobody can
+  predict where anyone comes back, in practice or in a match.
 - Subagents run on Opus 5.5 at xhigh only.
-
-## Chosen for Zach, not confirmed
-
-- Rifle concept C, with its recoil damper moved to the left side where the player sees it. Concepts A and B
-  are in `art/rifle/concepts`. Another choice means a new `art/rifle.py`; hands, finishes and animation stay.
 
 ## Open
 
@@ -29,7 +32,7 @@
 
 ## Not in this slice
 
-Bots, skill matching, ranks, accounts, regions, a shared warm-up map.
+Bots in matches, skill matching, ranks, accounts, regions, a shared warm-up map.
 
 ## Starting numbers
 
