@@ -23,10 +23,12 @@ const { check, done, duel, get, pad, player, problems, shot, snipe, until, walkT
 
 /** Somebody whose second map does not arrive until arrive() is called. query: what stands behind the address, such as the map they keep to. */
 async function person(name, query = '') {
-  let arrive, skies = 0; const held = new Promise((go) => { arrive = go; });
+  let arrive; const held = new Promise((go) => { arrive = go; });
   const p = await player(name, undefined, { query, prepare: async (ctx) => {
     await ctx.route(/\/shared\/maps\/index\.js/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: `${await a.text()}\nimport * as BUILD from '/shared/maps/build.js';\nMAPS.yard = (${yard})(BUILD);` }); });
-    await ctx.route('**/textures/dock.sky.avif', async (r) => { if (++skies > 1) await held; await r.continue(); });
+    // the yard has no file of its own to wait for, so it gets a sound
+    await ctx.route(/\/client\/place\.js/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: `${await a.text()}\nTOLD['./maps/yard.sounds.json'] = { ground: {}, bed: [{ loop: 'yard', gain: 0 }] };` }); });
+    await ctx.route('**/audio/yard.ogg', async (r) => { if (!/map=yard/.test(query)) await held; await r.fulfill({ path: 'public/audio/sea.ogg' }); });
   } });
   return Object.assign(p, { arrive });
 }

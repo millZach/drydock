@@ -74,11 +74,14 @@ def mesh_arrays(ob, deps):
 
 
 def refine(me, longest):
-    """Split long edges, so shading kept in vertices has somewhere to live."""
+    """Split long edges, so shading kept in vertices has somewhere to live. longest: metres, or a function of the edges' middles and of which lie on flat ground."""
     bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     for _ in range(6):
-        es = [e for e in bm.edges if e.calc_length() > longest]
+        es = list(bm.edges); far = longest
+        if callable(longest):
+            bm.normal_update(); far = longest(np.array([(e.verts[0].co + e.verts[1].co) / 2 for e in es]), np.array([all(f.normal.y > 0.97 for f in e.link_faces) for e in es]))
+        es = [e for e, far in zip(es, np.broadcast_to(far, len(es))) if e.calc_length() > far]
         if not es:
             break
         bmesh.ops.subdivide_edges(bm, edges=es, cuts=1, use_grid_fill=True)

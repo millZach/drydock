@@ -126,6 +126,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/finale.mjs name --by bot        # the final kill cam in practice, as pictures (--film 1: as a film); match.mjs checks it in a match
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
+    node tools/travel.mjs                       # twenty changes of map: nothing may stay behind on the graphics card, in memory or in the ears; two maps must be open
     node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server
     node tools/hear.mjs --map hilltown          # can a step be heard over the sea? do loops jump, do shots clip? leaves recordings in tools/out
     node tools/perf.mjs                         # frame rate; run it alone

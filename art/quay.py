@@ -55,12 +55,71 @@ def ring(k, r=0.085):
 
 
 def blocks(k, x0, x1, y0, y1, z, course=0.45, mat='stone', skip=()):
-    """The quay's face: big squared stones facing +z, weed below the water line."""
+    """The quay's face and the wall behind it: big squared stones facing +z. skip: (from, to, top) of openings."""
     r = k.rng; n = max(1, round((y1 - y0) / course)); h = (y1 - y0) / n
     for j in range(n):
         x = x0 - (r.uniform(0, 0.8) if j % 2 else 0)
         while x < x1:
             L = r.uniform(0.7, 1.4); a, b = max(x, x0), min(x + L, x1)
             if b - a > 0.08:
-                k.grime = min(1, r.uniform(0.25, 0.6) + 0.5 * (j == 0)); k.box((a + 0.006, y0 + j * h + 0.005, z - 0.3), (b - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(-0.012, 0.012)), mat if j else 'flag', 0.022, skip='z-')
+                k.grime = min(1, r.uniform(0.25, 0.6) + 0.5 * (j == 0)); bits = [(a, b)]
+                for p, q, top in skip:                                     # doors and windows in the wall
+                    if y0 + j * h < top - 0.05:
+                        bits = [c for s, t in bits for c in ((s, min(t, p)), (max(s, q), t)) if c[1] - c[0] > 0.06]
+                for s, t in bits:
+                    k.box((s + 0.006, y0 + j * h + 0.005, z - 0.12), (t - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(-0.004, 0.014)), mat if j or r.random() < 0.6 else 'flag', 0.022, skip='z-')
             x += L
+
+
+def net(k, at, cols, rows, mat, width=0.006, seg=9):
+    """A fishing net hung or heaped over something. at(u, v): the surface it lies on. Strands only, in diamonds."""
+    for s in (-1, 1):
+        for i in range(-rows, cols + 1) if s > 0 else range(0, cols + rows + 1):
+            pts = [(u, v) for v in [j / seg for j in range(seg + 1)] for u in [(i + s * v * rows) / cols] if 0 <= u <= 1]
+            if len(pts) > 1:
+                p = [V(at(*q)) for q in pts]; d = (p[-1] - p[0]).normalized(); o = V((0, 0, 1)) if abs(d.y) > 0.3 or abs(d.x) > 0.6 else V((1, 0, 0)); w = d.cross(o).normalized() * width
+                k.sheet([[q - w for q in p], [q + w for q in p]], mat)
+    for v, n in ((0.0, 1), (1.0, 1)):                                      # the lines it is tied to, with corks on the lower one
+        p = [V(at(i / 12, v)) for i in range(13)]; k.tube(p, 0.009, 'linen', 4, caps=False)
+        for q in p[1::2] if v else ():
+            k.lathe(q - V((0.035, 0, 0)), (1, 0, 0), [(0, 0), (0.03, 0.008), (0.036, 0.035), (0.03, 0.062), (0, 0.07)], 'citrus', 8, caps=False)
+
+
+def creel(k, l=0.62, w=0.4, h=0.34):
+    """A lobster pot: hoops on slats, netted."""
+    r = k.rng; k.grime = 0.5
+    for i in range(5):
+        z = -w / 2 + (i + 0.5) * w / 5; k.box((-l / 2, 0, z - 0.028), (l / 2, 0.02, z + 0.028), 'wood', 0.003)
+    arc = [(math.cos(a) * w / 2, math.sin(a) ** 0.8 * h) for a in [math.pi * i / 10 for i in range(11)]]
+    for x in (-l / 2 + 0.02, 0, l / 2 - 0.02):
+        k.tube([(x, 0.01 + y, z) for z, y in arc], 0.011, 'wood', 6)
+    for z, y in arc[1:-1]:
+        k.tube([(-l / 2, y + 0.012, z), (l / 2, y + 0.012, z)], 0.0035, 'linen_blue', 4, caps=False)
+    for i in range(9):
+        x = -l / 2 + l * (i + 0.5) / 9; k.tube([(x, 0.012 + y, z) for z, y in arc], 0.0035, 'linen_blue', 4, caps=False)
+    for e in (-1, 1):
+        for i in range(4):
+            z = -w / 2 + w * (i + 0.5) / 4; k.tube([(e * l / 2, 0.01, z), (e * l / 2, h * math.sin(math.acos(max(-1, min(1, 2 * z / w)))) ** 0.8, z)], 0.0035, 'linen_blue', 4, caps=False)
+
+
+def buoy(k, r=0.15, mat='citrus'):
+    """A float on its side with its rope."""
+    k.grime = 0.5; k.lathe((0, r, 0), (1, 0.12, 0), [(r * math.sin(a), -r * 1.15 * math.cos(a)) for a in [math.pi * i / 9 for i in range(10)]], mat, 14, caps=False)
+    k.tube([(r * 1.1, r, 0), (r * 1.5, r * 0.7, 0.05), (r * 1.9, 0.02, 0.1), (r * 2.3, 0.02, -0.12), (r * 1.2, 0.02, -0.25)], 0.012, 'linen', 6, bend=0.08)
+
+
+def coil(k, r=0.24, h=0.14):
+    """Rope laid down in a coil."""
+    n = max(2, round(h / 0.035)); k.grime = 0.5; k.tube([((r + 0.012 * math.sin(i)) * math.cos(i * 0.52), 0.018 + i / 12 * h / n, (r + 0.012 * math.sin(i * 1.7)) * math.sin(i * 0.52)) for i in range(12 * n)], 0.018, 'linen', 6)
+
+
+def tub(k, l=0.7, w=0.42, h=0.16, mat='paint_white', fish=False):
+    """A shallow fish box."""
+    r = k.rng; k.grime = r.uniform(0.3, 0.8)
+    for s in (-1, 1):
+        k.box((-l / 2, 0, s * w / 2), (l / 2, h, s * (w / 2 - 0.014)), mat, 0.003); k.box((s * l / 2, 0, -w / 2 + 0.012), (s * (l / 2 - 0.02), h * 1.15, w / 2 - 0.012), mat, 0.003)
+    k.box((-l / 2 + 0.01, 0, -w / 2 + 0.01), (l / 2 - 0.01, 0.015, w / 2 - 0.01), 'wood', 0)
+    for i in range(26 if fish else 0):
+        x, z, a = r.uniform(-l / 2 + 0.13, l / 2 - 0.13), r.uniform(-w / 2 + 0.06, w / 2 - 0.06), r.uniform(-0.5, 0.5); L = r.uniform(0.17, 0.24)
+        with k.at(x, 0.05 + i * 0.0032, z, ry=a, s=1):
+            k.grime = r.uniform(0.1, 0.5); k.lathe((-L / 2, 0, 0), (1, 0, 0), [(0.004, 0), (0.016, L * 0.12), (0.024, L * 0.4), (0.013, L * 0.8), (0.005, L * 0.88), (0.022, L), (0, L)], 'iron' if i % 3 else 'linen', 6, caps=False)

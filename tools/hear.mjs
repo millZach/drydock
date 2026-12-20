@@ -8,12 +8,12 @@ import { MAPS } from '../shared/maps/index.js';
 import { MAP, browser, check, get, out, player, problems } from './lib.mjs';
 
 const RATE = 48000, VOLUME = 0.7, db = (v) => 10 * Math.log10(v + 1e-14);
-const p = await player('Ear', browser, { query: `&map=${MAP}`, prepare: (ctx) => ctx.addInitScript(() => {
+const ear = () => player('Ear', browser, { query: `&map=${MAP}`, prepare: (ctx) => ctx.addInitScript(() => {
   window.Live = window.AudioContext;
   window.record = async (seconds, what) => {          // a Sound of its own, whose context writes instead of playing
     const own = drydock.game.sound, look = drydock.view.place, live = window.AudioContext;
     window.AudioContext = class extends OfflineAudioContext { constructor() { super(2, seconds * 48000, 48000); } get state() { return 'running'; } resume() {} };
-    const s = new own.constructor(); try { await s.start(); } finally { window.AudioContext = live; }
+    const s = new own.constructor(); window.first ??= s; try { await s.start(); } finally { window.AudioContext = live; }
     await s.enter(look.look.sounds, (f) => look.file(f));
     const volume = drydock.settings.volume; drydock.settings.volume = 1; s.listen(what.ear, 0, 0); drydock.settings.volume = volume;
     if (s.air) { s.air.gain.cancelScheduledValues(0); s.air.gain.value = what.bed ? 1 : 0; }
@@ -27,7 +27,13 @@ const p = await player('Ear', browser, { query: `&map=${MAP}`, prepare: (ctx) =>
     let t = ''; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t);
   };
 }) });
-const record = async (seconds, what) => { const b = Buffer.from(await get(p, ([n, w]) => window.record(n, w), [seconds, what]), 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+let p = await ear();
+const record = async (seconds, what) => {
+  const text = await get(p, ([n, w]) => Promise.race([window.record(n, w), new Promise((go) => setTimeout(go, 15000))]), [seconds, what]);
+  // Edge sometimes stops for good at the first sound that has a place, less often as long as an earlier recording is kept. Only another page helps
+  if (!text) { console.log('     a recording hung: once more on a new page'); p.context().close().catch(() => {}); p = await ear(); return record(seconds, what); }
+  const b = Buffer.from(text, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+};
 
 /** A second-order band filter an octave wide, both ears, then the energy of every 50 ms. */
 const OCTAVES = [125, 250, 500, 1000, 2000, 4000, 8000];
