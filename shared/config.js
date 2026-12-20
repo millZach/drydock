@@ -63,4 +63,7 @@ export const MATCH = { kills: 10, minutes: 8, countdown: 3, rewindMs: 350, eyeTo
 /** A round against the bots: about five minutes. */
 export const PRACTICE = { kills: 20 };
 
+/** After the last kill everyone plays on for `hold` seconds while the body falls. Then it is shown again, from `lead` seconds before the shot. */
+export const FINALE = { hold: 1.2, lead: 3.5 };
+
 export const HITBOX = { headUp: 0.05, headR: 0.155, bodyLow: 0.32, bodyTop: -0.26, bodyR: 0.31 };

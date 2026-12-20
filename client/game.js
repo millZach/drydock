@@ -5,6 +5,7 @@ import { trace } from '../shared/hit.js';
 import { Skirmish } from '../shared/bots.js';
 import { View, magOf } from './view.js';
 import { Assist } from './assist.js';
+import { Killcam } from './killcam.js';
 import { settings } from './settings.js';
 
 const RAD = Math.PI / 180, MOUSE = 0.0022, STICK = 3.7;
@@ -18,7 +19,7 @@ export class Game {
     this.live = false;              // false while a menu is open: the world runs, your hands don't
     this.assist = new Assist();
     this.orbit = 0;
-    this.onRound = () => {};        // practice is over: who won
+    this.onRound = () => {};        // practice is over: who won, and the film of the last kill
     this.enter(world);
   }
 
@@ -36,10 +37,14 @@ export class Game {
     this.dip = 0; this.dipV = 0; this.hurt = 0; this.stride = 0; this.foeStride = 0;
     this.trigger = null; this.shot = null; this.taps = {};
     this.cam = { pos: [at.x, at.y + this.p.eye, at.z], t: 0, offP: 0, offY: 0 };
-    this.foe = null;
+    this.foe = null; this.killcam = null; this.hud.film(null);
   }
 
-  idle() { this.mode = 'idle'; this.view.hidePlayers(); this.view.clear(); this.hud.show(false); }
+  /** It is decided. Show the last kill once more, unless there was none or a menu is open, and then `done`. */
+  finale(film, done) { this.over = true; if (film && this.live) this.killcam = new Killcam(this, film, this.nameOf(film.by), done); else done(); }
+  nameOf(i) { return this.mode === 'match' ? this.names[i] : this.bots.all[i].name; }
+
+  idle() { this.mode = 'idle'; this.killcam = null; this.hud.film(null); this.view.hidePlayers(); this.view.clear(); this.hud.show(false); }
 
   practice() {
     this.mode = 'practice';
@@ -54,12 +59,12 @@ export class Game {
   fight() {
     const g = this.bots, you = g.you; if (!this.live || !this.view.on) return;
     you.p = this.p; you.yaw = this.yaw; you.pitch = this.pitch; const ev = [...(this.mine ?? []), ...g.step()]; this.mine = null;
-    for (const { shot, kill, spawn, over } of ev) {
+    for (const { shot, kill, spawn, over, film } of ev) {
       if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit);
       if (kill) this.killed(kill.by.name, kill.who.name, kill.head, kill.dist, kill.by.you, kill.who.you);
       if (kill?.assists.includes(you) && !this.p.dead) this.hud.note('Assist', 1.2);
       if (spawn?.you) this.arrive(spawn.at);
-      if (over) { this.over = true; this.onRound(over); }
+      if (over) { this.over = true; this.onRound(over, film); }
     }
   }
 
@@ -132,6 +137,7 @@ export class Game {
   // ---- one frame
   frame(dt) {
     if (this.mode === 'idle') return this.flyover(dt);
+    if (this.killcam) return this.killcam.frame(dt);
     const want = this.live ? this.input.wants() : { mx: 0, mz: 0 };
     // a fast monitor draws frames with no tick in them, so presses wait here until a tick takes them
     for (const k of ['jump', 'crouch', 'zoom', 'reload']) if (want[k]) this.taps[k] = true;
@@ -196,13 +202,19 @@ export class Game {
     return cmd;
   }
 
-  react(ev, was) {
-    const p = this.p, s = this.sound, crossed = (full, before, after, at) => full - before < at && full - after >= at;
-    if (ev.shot) this.fired(ev.shot, ev.kick);
+  /** What a rifle sounds like between two moments. */
+  work(was, p) {
+    const s = this.sound, crossed = (full, before, after, at) => full - before < at && full - after >= at;
     if (p.bolt > 0) { if (crossed(GUN.bolt, was.bolt, p.bolt, 0.26)) { s.play('boltBack', { gain: 0.55 }); s.play('shell', { gain: 0.25, delay: 0.35 }); } if (crossed(GUN.bolt, was.bolt, p.bolt, 0.56)) s.play('boltHome', { gain: 0.55 }); }
     if (p.reload > 0) { if (crossed(GUN.reload, was.reload, p.reload, 0.4)) s.play('magOut', { gain: 0.6 }); if (crossed(GUN.reload, was.reload, p.reload, 1.35)) s.play('magIn', { gain: 0.6 }); if (crossed(GUN.reload, was.reload, p.reload, 1.7)) s.play('boltBack', { gain: 0.5 }); if (crossed(GUN.reload, was.reload, p.reload, 1.9)) s.play('boltHome', { gain: 0.5 }); }
     if (was.ads === 0 && p.ads > 0) s.play('scopeIn', { gain: 0.35 });
     if (was.ads === 1 && p.ads < 1) s.play('scopeOut', { gain: 0.3 });
+  }
+
+  react(ev, was) {
+    const p = this.p, s = this.sound;
+    if (ev.shot) this.fired(ev.shot, ev.kick);
+    this.work(was, p);
     if (ev.land) { this.dipV -= Math.min(1.6, ev.land * 0.16); s.play(ev.land > 8 ? 'landHard' : 'land', { gain: Math.min(0.7, ev.land * 0.07) }); }
     if (ev.slide) s.play('land', { gain: 0.5, rate: 0.7 });
     const v = Math.hypot(p.vx, p.vz);
@@ -213,7 +225,7 @@ export class Game {
     const { o, d } = shot;
     const foes = this.mode === 'match' && this.foe && !this.foe.dead ? [this.foe] : [], g = this.bots;
     let r;
-    if (this.mode === 'practice') { g.out = []; g.shoot(g.you, shot, this.targets); this.mine = g.out; const s = g.out[0].shot; r = { end: s.end, n: s.n, target: s.hit, head: s.head }; if (s.hit) this.struck(s.end, s.head); }
+    if (this.mode === 'practice') { g.out = []; g.you.yaw = this.yaw; g.you.pitch = this.pitch; g.shoot(g.you, shot, this.targets, (1 - this.drawn) * DT); this.mine = g.out; const s = g.out[0].shot; r = { end: s.end, n: s.n, target: s.hit, head: s.head }; if (s.hit) this.struck(s.end, s.head); }
     else r = trace(this.world, o, d, foes);
     this.saw = r;      // what this screen says happened
     if (r.n) this.hitWall(r.end, r.n);
@@ -231,7 +243,7 @@ export class Game {
 
   // ---- what you see
   draw(dt, want, base, dyaw, dpitch) {
-    const p = this.p, q = this.prev, k = this.acc / DT, e = this.err;
+    const p = this.p, q = this.prev, k = this.drawn = this.acc / DT, e = this.err;
     const fade = Math.exp(-dt * 14); e.x *= fade; e.y *= fade; e.z *= fade;
 
     // recoil and landing springs

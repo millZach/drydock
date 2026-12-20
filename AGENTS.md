@@ -42,7 +42,8 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
 ## How online play is put together
 
 The lobby (`server/lobby.js`) only introduces people: it holds one quiet connection per visitor, pairs whoever is
-closest, and names a room. The match is a separate object (`server/room.js`) near the two players, with its own
+closest, and names a room. Each page says which maps it has loaded; the lobby pairs people with one in common and the room picks
+the map (`server/maps.js`), again for every rematch. The match is a separate object (`server/room.js`) near the two players, with its own
 connection, and it counts down, plays, offers the rematch and reports what it cost. Both are plain classes without
 sockets or clocks of their own. `server/index.js` runs them in Node; `cloud/worker.js` runs them in Cloudflare
 Durable Objects. `server/pacer.js` keeps 60 steps a second and cuts off anyone who floods.
@@ -106,8 +107,12 @@ after changing the body, the cut, the stance or how the hands hold a rifle. The 
 and `soldier far` for anyone small on the screen and for every shadow.
 
 `art/marks.py` draws every painted number and sign into one atlas. Changing it moves the others, so rebuild
-every model that has marks. `client/materials.json` names the finishes: `materials` for the dock
-(`surface.js`), `gear` for things held or worn (`gear.js`). `client/light.js` owns sun, shade, sky and haze.
+every model that has marks. How a map looks (models, finishes, sun, sea, shadow boxes) is `client/maps/<id>.json`, read by
+`client/place.js`; `docs/hilltown.md` lists the parts. `client/materials.json` names the finishes of things held or worn
+(`gear.js`). `client/light.js` draws sun, shade, sky and haze.
+
+Every open map is loaded in the background, but only one at a time is on the graphics card: `Place.show` puts it there and
+`Place.hide` takes it off. Whatever a map puts on the card must go in `hide`. A map without models is drawn plain from its solids.
 
 ## Prove a change
 
@@ -116,11 +121,17 @@ every model that has marks. `client/materials.json` names the finishes: `materia
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
     node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere
+    node tools/finale.mjs name --by bot        # the final kill cam in practice, as pictures (--film 1: as a film); match.mjs checks it in a match
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
+    node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server
     node tools/perf.mjs                         # frame rate; run it alone
     node tools/first.mjs --mbps 25              # how long a new visitor waits
     node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone
+
+`?map=<id>` in the address starts on that map, also one with `open: false` (practice only), and keeps the page to it when it is
+open. The checks use it: `--map <id>` for `match`, `bots`, `perf`, `first`, `see`, `look`, `clip` and `ghost`, the dock without it;
+`node tools/fit.mjs <id>` and `node tools/nav.mjs <id>` take the name alone.
 
 The tools need a running server (`--url` for another one) and use installed Edge. Several agents share this computer, so start
 anything with a browser or Blender through `tools/turn.mjs`, which waits for a free place: `node tools/turn.mjs browsers -- node tools/play.mjs`.
