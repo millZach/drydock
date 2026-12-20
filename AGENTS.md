@@ -132,6 +132,8 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/swap.mjs                         # changing rifles in Settings during practice
     node tools/travel.mjs                       # twenty changes of map: nothing may stay behind on the graphics card, in memory or in the ears; two maps must be open
     node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server
+    node tools/seen.mjs hilltown --against dock # can a person be seen? contrast at 15 to 65 m in every light, with pictures; run it for the dock first
+    node tools/through.mjs hilltown             # who sees whom through what: walls that stop no bullet, bullets stopped by nothing visible, people behind leaves. No browser
     node tools/hear.mjs --map hilltown          # can a step be heard over the sea? do loops jump, do shots clip? leaves recordings in tools/out
     node tools/perf.mjs                         # frame rate; run it alone
     node tools/first.mjs --mbps 25              # how long a new visitor waits
