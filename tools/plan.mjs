@@ -8,7 +8,7 @@ import { MAPS } from '../shared/maps/index.js';
 import { World } from '../shared/world.js';
 import { inside, sightLines } from './layout.mjs';
 
-const id = process.argv[2] ?? 'hilltown', world = new World(MAPS[id]), { x: X, z: Z } = world.map.grid, out = new URL(`./out/${id}/`, import.meta.url);
+const id = process.argv[2] ?? 'hilltown', world = new World({ ...MAPS[id], ways: null }), { x: X, z: Z } = world.map.grid, out = new URL(`./out/${id}/`, import.meta.url);
 mkdirSync(out, { recursive: true });
 
 // ---- a picture

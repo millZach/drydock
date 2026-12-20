@@ -31,9 +31,13 @@ export function run(w, from, to, most = 60) {
   return k < way.length ? null : t / TICK;
 }
 
-/** Is this point within something solid? Boxes and stairs only; `only` looks at one of them. */
+/** Is this point within something solid? `only` looks at one of them. */
 export const inside = (w, x, y, z, only) => (only ? [only] : w.solids).some((s) => {
-  if (s.kind === 'mesh' || s.mat === 'bound') return false;
+  if (s.kind === 'mesh') {
+    x += 1e-4; z += 2e-4;                            // off any edge. How often does a line straight up cross its skin?
+    let n = 0; for (let i = 0; i < s.tris.length; i += 3) { const [a, b, c] = [s.tris[i], s.tris[i + 1], s.tris[i + 2]], k = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / k, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / k; if (k && u >= 0 && v >= 0 && u + v <= 1 && u * a[1] + v * b[1] + (1 - u - v) * c[1] > y) n++; }
+    return n % 2 === 1;
+  }
   if (s.kind === 'ramp') { const t = s.along ? (z - s.z0) / (s.z1 - s.z0) : (x - s.x0) / (s.x1 - s.x0); return t > 0 && t < 1 && (s.along ? x > s.x0 && x < s.x1 : z > s.z0 && z < s.z1) && y > s.y0 && y < s.y0 + (s.y1 - s.y0) * t; }
   const c = Math.cos(s.ry), n = Math.sin(s.ry), dx = x - s.x, dz = z - s.z; return Math.abs(dx * c - dz * n) < s.w / 2 && Math.abs(dx * n + dz * c) < s.d / 2 && y > s.y && y < s.y + s.h;
 });
@@ -49,13 +53,15 @@ export function perches(w) {
   return out;
 }
 
+/** Could a good player get up here? Two shots at the ground in one jump lift somebody 6.5 m. */
+const reachable = (w, p) => w.nav.nodes.some((n) => p.y - n.y < 6.6 && Math.hypot(n.x - p.x, n.z - p.z) < 9);
 const onWay = (w, p, far = 1.05) => { const n = w.nav.near(p); return n && Math.hypot(n.x - p.x, n.z - p.z) < far && Math.abs(n.y - p.y) < 0.75; };
 /** Places to stand that are not on the bots' map, and whether anybody who gets there gets away again by walking and jumping. */
 export function oddPlaces(w) {
   const odd = [], traps = [];
   for (const at of perches(w)) {
     const p = newPlayer(at); for (let i = 0; i < 40; i++) stepPlayer(p, { s: i, b: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, w);
-    if (onWay(w, p)) continue; let out = false;
+    if (onWay(w, p) || !reachable(w, p)) continue; let out = false;
     for (let k = 0; k < 16 && !out; k++) { const q = { ...p }; for (let i = 0; i < 150 && !out; i++) { stepPlayer(q, { s: i, b: BTN.SPRINT | (i % 50 < 2 ? BTN.JUMP : 0), mx: 0, mz: 1, yaw: k * Math.PI / 8, pitch: 0 }, w); out = !!q.ground && onWay(w, q); } }
     (out ? odd : traps).push({ x: p.x, y: p.y, z: p.z, mat: at.mat });
   }
@@ -67,7 +73,7 @@ export function oddPlaces(w) {
 export const stairs = (map) => map.solids.filter((s) => s.kind === 'ramp').map((s) => { const m = s.along ? { x: (s.x0 + s.x1) / 2 } : { z: (s.z0 + s.z1) / 2 }, end = (k, out) => (s.along ? { x: m.x, z: s[`z${k}`] + Math.sign(s.z1 - s.z0) * out, y: s[`y${k}`] } : { z: m.z, x: s[`x${k}`] + Math.sign(s.x1 - s.x0) * out, y: s[`y${k}`] }); return { foot: end(0, -0.6), top: end(1, 0.6) }; });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const id = process.argv[2] ?? 'hilltown', w = new World(MAPS[id]), nav = w.nav, nodes = some(w), pc = (v) => `${(100 * v).toFixed(0)}%`;
+  const id = process.argv[2] ?? 'hilltown', w = new World({ ...MAPS[id], ways: null }), nav = w.nav, nodes = some(w), pc = (v) => `${(100 * v).toFixed(0)}%`;
   console.log(`${id}: ${w.solids.length} solids, ${w.owner.length} triangles, ${nav.nodes.length} places, ${nav.spots.length} to come back at`);
 
   const lines = sightLines(w), bins = Array(9).fill(0); for (const d of w.pairs) bins[Math.min(8, Math.floor(d / 10))]++;
@@ -79,8 +85,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const levels = new Map(); for (const { n, v } of views) { const k = Math.round(n.y / 1.5) * 1.5; levels.set(k, [...(levels.get(k) ?? []), v]); } console.log(`  by height: ${[...levels].sort((a, b) => a[0] - b[0]).filter((l) => l[1].length > 8).map(([y, l]) => `${y} m ${pc(mean(l))}`).join(', ')}`);
   const tops = []; for (const t of views) if (tops.length < 8 && !tops.some((o) => gap(o.n, t.n) < 5)) tops.push(t); console.log(`  most: ${tops.map((t) => `${where(t.n)} ${pc(t.v)}`).join(', ')}`);
 
-  const high = nodes.reduce((a, b) => (b.y > a.y + 0.01 || (Math.abs(b.y - a.y) < 0.01 && view(b) > view(a)) ? b : a)), from = nodes.filter((m) => sees(w, m, high)).length / nodes.length;
-  console.log(`  the highest, ${where(high)}: sees ${pc(view(high))}, seen from ${pc(from)}`);
+  const peak = Math.max(...nav.nodes.map((n) => n.y)), up = nav.nodes.filter((n) => n.y > peak - 0.1), high = up.map((n) => ({ n, v: view(n) })).sort((a, b) => b.v - a.v)[0].n, from = nodes.filter((m) => sees(w, m, high)).length / nodes.length;
+  console.log(`  the highest, ${where(high)}: sees ${pc(view(high))}, seen from ${pc(from)}; walking about up there: sees ${pc(nodes.filter((m) => up.some((n) => sees(w, n, m))).length / nodes.length)}`);
 
   console.log('\nstarts: what each sees, seconds at a run to the middle of the map and to the highest place');
   for (const s of w.map.spawns[0]) {
@@ -90,9 +96,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const st = stairs(w.map), groups = new Map(); for (const s of st) { if (s.top.y - s.foot.y < 2) continue; const k = `${s.foot.y} to ${s.top.y} m`; groups.set(k, [...(groups.get(k) ?? []), s]); }
   console.log('\nstairs');
-  for (const [k, l] of groups) { const meet = []; l.forEach((a, i) => l.slice(0, i).forEach((b) => { if (sees(w, a.foot, b.foot)) meet.push(`feet ${where(a.foot)} ${where(b.foot)}`); if (sees(w, a.top, b.top)) meet.push(`tops ${where(a.top)} ${where(b.top)}`); })); console.log(`  ${k}: ${l.length}${meet.length ? `; in sight of each other: ${meet.join('; ')}` : ', none in sight of another'}`); }
+  const apart = (a, b) => !sees(w, a.foot, b.foot) && !sees(w, a.top, b.top), most = (l, got = []) => (l.length ? Math.max(most(l.slice(1), got), got.every((g) => apart(g, l[0])) ? most(l.slice(1), [...got, l[0]]) : 0) : got.length);
+  for (const [k, l] of groups) console.log(`  ${k}: ${l.length}, of which ${most(l)} out of sight of each other at the foot and at the top`);
 
   const { odd, traps } = oddPlaces(w);
-  console.log(`\nplaces to stand that bots never go to, but everybody gets away from: ${odd.map((p) => `${p.mat} ${where(p)} x${p.n}`).join(', ') || 'none'}`);
+  console.log(`\nplaces a good player can get onto that bots never go to: ${odd.map((p) => `${p.mat} ${where(p)} x${p.n}`).join(', ') || 'none'}`);
   console.log(`places nobody gets away from: ${traps.map((p) => `${p.mat} ${where(p)} x${p.n}`).join(', ') || 'none'}`);
 }
