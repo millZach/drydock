@@ -49,14 +49,14 @@ class Lime:
     def __init__(self, name, lo, hi, seed=0, soft=(0.03, 0.06), swell=0.012, voxel=0.05):
         """lo, hi: the corner points everything lies between. soft: how round edges are, at least and at most. swell: how far walls wander."""
         self.name, self.seed, self.soft, self.swell, self.voxel = name, seed, soft, swell, voxel
-        self.lo = np.floor((np.array(lo) - PAD) / voxel) * voxel
+        self.lo = np.floor((np.array(lo) - PAD) / voxel / 8) * voxel * 8          # neighbours share the same coarse grid
         self.n = np.ceil((np.array(hi) + PAD - self.lo) / voxel).astype(int)
         self.id = np.zeros(self.n * 2, np.uint8)
-        self.kinds = [('', 0.0, 0.0)]
+        self.kinds = [('', 0.0, 0.0, 0)]
 
-    def kind(self, mat, grime=0.2, sink=0.0):
-        """sink: how far below the solid the surface lies (a bed of mortar under paving stones)."""
-        key = (mat, grime, sink)
+    def kind(self, mat, grime=0.2, sink=0.0, tag=0):
+        """sink: how far below the solid the surface lies (a bed of mortar under paving stones). tag: which house; each gets its own piece of the scan."""
+        key = (mat, grime, sink, tag)
         if key not in self.kinds:
             self.kinds.append(key)
         return self.kinds.index(key)
@@ -102,8 +102,9 @@ class Lime:
             out[self.which(p + (0, -d if down else d, 0)) > 0] = d
         return out
 
-    def build(self, within=None, finest=0.34, adaptivity=0.12, pick=None):
-        """within: the box to cut the surface off at, exactly, so that neighbours fit together. pick(p, n, mats): change the material of faces."""
+    def build(self, within=None, finest=0.34, adaptivity=0.12, pick=None, level=(), drips=()):
+        """within: the box to cut the surface off at, exactly, so that neighbours fit together. pick(p, n, mats): change the material of faces.
+        level: (lo, hi, y), where to cut faces in two at a height, so that two colours can meet in a line. drips: front.drips()."""
         VOXEL = self.voxel; solid = (self.id > 0).reshape(self.n[0], 2, self.n[1], 2, self.n[2], 2).mean((1, 3, 5), dtype=np.float32)
         tight, wide, far = (blur(solid, s / VOXEL) for s in (*self.soft, 0.16))
         mid = [self.lo[i] + (np.arange(0, self.n[i], 8) + 0.5) * VOXEL for i in range(3)]             # softness changes slowly: work it out coarsely
@@ -130,8 +131,18 @@ class Lime:
             for i in range(3):
                 for s, at in ((-1, lo), (1, hi)):
                     bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=[at[j] if j == i else 0 for j in range(3)], plane_no=[s * (j == i) for j in range(3)], clear_outer=True)
+            for a, b, y in level:
+                fs = [q for q in bm.faces if all(a[i] < v < b[i] for i, v in enumerate(q.calc_center_median()) if i != 1)]
+                bmesh.ops.bisect_plane(bm, geom=[*{v for q in fs for v in q.verts}, *{e for q in fs for e in q.edges}, *fs], plane_co=(0, y, 0), plane_no=(0, 1, 0))
             bm.to_mesh(me); bm.free()
-        refine(me, finest)
+        if within is not None:
+            drips = [d for d in drips if ((np.array(d[:3]) > lo - 1) & (np.array(d[:3]) < hi + 1)).all()]
+        def longest(mid, flat):                                            # floors are covered with stones; where water runs, dirt needs room to lie
+            out = np.where(flat, finest * 3, finest)
+            for x, y, z, ax, wide, long, _ in drips:
+                on = (np.abs(mid[:, 0] - x) < (wide * 1.5 if ax == 'x' else 0.25)) & (np.abs(mid[:, 2] - z) < (0.25 if ax == 'x' else wide * 1.5)) & (np.abs(mid[:, 1] - y + long / 2) < long / 2 + 0.1); out[on] = np.minimum(out[on], max(0.12, wide))
+            return out
+        refine(me, longest)
         co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
         for _ in range(3):                                                 # back onto the surface after splitting
             g = np.stack([self.at(f, co + v) - self.at(f, co - v) for v in np.eye(3) * VOXEL * 0.6], 1) / (VOXEL * 1.2); s = np.maximum((g * g).sum(1), 1.0)
@@ -150,6 +161,11 @@ class Lime:
         low, above = self.drop(out, 1.6, 0.05), self.drop(out, 1.2, 0.05, down=False)
         shut = np.clip(self.at(far, co + n * 0.14) * 3.2, 0, 1); open_ = np.clip((0.5 - self.at(far, co)) * 5, 0, 1)
         grime = own + wall * (0.75 * np.exp(-low / 0.22) + 0.22 * np.exp(-low / 0.8)) + wall * 0.35 * np.exp(-((above - 0.35) / 0.4) ** 2) * (above < 1.15) + 0.35 * np.clip(n[:, 1], 0, 1) * (sink == 0) + 0.3 * shut
+        for x, y, z, ax, wide, long, much in drips:                        # what the rain leaves below spouts and sills
+            side, off, d = (co[:, 0] - x, co[:, 2] - z, y - co[:, 1]) if ax == 'x' else (co[:, 2] - z, co[:, 0] - x, y - co[:, 1])
+            on = (np.abs(off) < 0.2) & (d > -0.03) & (d < long * 1.6) & (np.abs(side) < wide * 3)
+            if on.any():
+                grime[on] += wall[on] * much * np.exp(-((side[on] + 0.03 * np.sin(d[on] * 5)) / (wide * (1 + 0.5 * d[on] / long))) ** 2) * np.exp(-(d[on] / long) ** 2)
         grime = np.clip(grime + noise(co, 1.3, self.seed + 1) * 0.12, 0, 1)
         co = co + n * (w - sink)[:, None]
         me.vertices.foreach_set('co', co.ravel())
@@ -167,15 +183,15 @@ class Lime:
         face = self.which(mid - fn * self.voxel * 0.6)                      # what lies under its middle; at a sharp edge, under most of its corners
         face = np.where(face > 0, face, [np.bincount(ids[loops[a:a + t]]).argmax() for a, t in zip(first, totals)])
         mats = np.array([k[0] for k in self.kinds], object)[face]
+        mats[mats == ''] = self.kinds[1][0]
         if pick:
             mats = pick(mid, fn, mats)
-        mats[mats == ''] = self.kinds[1][0]
-        names = sorted(set(mats))
+        tag = np.array([k[3] for k in self.kinds])[face]; names = sorted(set(mats))
         for m in names:
             me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
         me.polygons.foreach_set('material_index', np.array([names.index(m) for m in mats], np.int32))
         col = np.zeros((len(loops), 4), np.float32); col[:, 0] = wear[loops]; col[:, 1] = grime[loops]; col[:, 3] = 1
-        finish(me, co[loops], nn[loops], np.abs(fn).argmax(1), np.full(count, self.seed % 200), col, totals)
+        finish(me, co[loops], nn[loops], np.abs(fn).argmax(1), (tag * 37 + self.seed) % 200, col, totals)
         ob = bpy.data.objects.new(self.name, me); bpy.context.scene.collection.objects.link(ob)
         return ob
 

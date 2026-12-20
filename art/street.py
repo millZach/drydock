@@ -60,47 +60,77 @@ def rounded(rng, poly, joint, step=0.07, cut=0.05):
     return (c, pts) if area > 0.006 and len(pts) > 3 else None
 
 
-def stone(k, outline, y, thick=0.05, mat='flag', paint=0.0, lift=0.004, edge=0.009):
+def stone(k, outline, y, mat='flag', paint=0.0, lift=0.004, edge=0.011, thick=0.014):
     """One slab. paint: how far whitewash from the joint has been brushed over its edge; it wears off."""
-    r = k.rng; c, pts = outline; n = len(pts); tx, tz = r.gauss(0, 0.006), r.gauss(0, 0.006); h = r.uniform(-lift, lift * 0.4)
-    top = lambda q, s: (c[0] + (q[0] - c[0]) * s, c[1] + (q[1] - c[1]) * s)
-    def ring(s, dy):
-        return [(a, y + h + (a - c[0]) * tx + (b - c[1]) * tz + dy, b) for a, b in (top(q, s) for q in pts)]
-    size = sum(math.dist(q, c) for q in pts) / n
-    rows = [ring(1, -thick), ring(1, -edge), ring(1 - edge * 0.45 / size, -edge * 0.3), ring(1 - edge * 1.3 / size, 0)]
-    v = [p for row in rows for p in row]; f, w = [], []
-    for j in range(3):
-        f += [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for i in range(n)]; w += [0.25 if j else 0.0] * n
+    r = k.rng; c, pts = outline; n = len(pts); tx, tz = r.gauss(0, 0.004), r.gauss(0, 0.004); h = r.uniform(-lift, lift * 0.4); size = sum(math.dist(q, c) for q in pts) / n
+    def ring(inward, dy):
+        return [(a, y + h + (a - c[0]) * tx + (b - c[1]) * tz + dy, b) for q, e in zip(pts, inward) for s in (1 - e / size,) for a, b in ((c[0] + (q[0] - c[0]) * s, c[1] + (q[1] - c[1]) * s),)]
+    v = ring([0] * n, -thick) + ring([edge] * n, 0); strip = lambda j: [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for i in range(n)]
     if paint:                                                              # the brushed band, wider here and narrower there
-        a, b = r.uniform(0, 6), r.uniform(0, 6); wave = lambda i: 0.95 + 0.4 * math.sin(i / n * 12.6 + a) + 0.3 * math.sin(i / n * 31.4 + b) + r.uniform(-0.1, 0.1)
-        band = [(c[0] + (q[0] - c[0]) * (1 - s), c[1] + (q[1] - c[1]) * (1 - s)) for i, q in enumerate(pts) for s in [min(0.8, max(0.02, paint * wave(i) / size))]]
-        v += [(a, y + h + (a - c[0]) * tx + (b - c[1]) * tz + 0.0004, b) for a, b in band]; m = [(3 * n + i, 4 * n + i, 4 * n + (i + 1) % n, 3 * n + (i + 1) % n) for i in range(n)]
+        a, b = r.uniform(0, 6), r.uniform(0, 6)
+        v += ring([min(0.8 * size, max(edge * 1.2, paint * (0.95 + 0.4 * math.sin(i / n * 12.6 + a) + 0.3 * math.sin(i / n * 25 + b) + r.uniform(-0.1, 0.1)))) for i in range(n)], 0.0004)
         k.n += 1; o = k.verts(v); g = k.grime
-        k.grime = min(1, g + 0.25); k.faces(o, f[n:] + m, 'lime_edge', [0.6] * (2 * n) + [0.35] * n); k.grime = g
-        k.faces(o, [tuple(4 * n + i for i in range(n))[::-1]], mat, 0.0)
+        k.grime = min(1, g + 0.25); k.faces(o, strip(0) + strip(1), 'lime_edge', [0.6] * n + [0.35] * n); k.grime = g
+        k.faces(o, [tuple(2 * n + i for i in range(n))[::-1]], mat, 0.0)
     else:
-        k.piece(v, f + [tuple(3 * n + i for i in range(n))[::-1]], mat, w + [0.0])
+        k.piece(v, strip(0) + [tuple(n + i for i in range(n))[::-1]], mat, [0.25] * n + [0.0])
 
 
-def paving(k, x0, x1, z0, z1, y, size=0.42, joint=0.011, paint=0.0, mats=('flag', 'flag', 'stone'), stretch=1.0, keep=None):
-    """An irregular stone floor whose top is at y. keep(x, z): leave out the stones for which this is false."""
+def lay(k, poly, y, mats, joint, keep, paint, fit=None, **how):
+    """One stone of a floor, unless all of it would lie under something. keep(x, z): can this point be seen? fit(outline): cut it to its place."""
+    poly = fit(poly) if fit else poly; got = rounded(k.rng, poly, joint, **{'step': 0.5, **how}) if len(poly) > 2 else None
+    if got and (keep is None or keep(*got[0]) or any(keep(*q) for q in got[1][::3])):
+        k.grime = k.rng.uniform(0.1, 0.6); stone(k, got, y, mat=k.rng.choice(mats), paint=paint)
+
+
+def paving(k, x0, x1, z0, z1, y, size=0.42, joint=0.011, paint=0.0, mats=('flag', 'flag', 'stone'), stretch=1.0, keep=None, fit=None):
+    """An irregular stone floor whose top is at y."""
     for poly in cells(k.rng, x0, x1, z0, z1, size, stretch):
-        got = rounded(k.rng, poly, joint)
-        if got and (keep is None or keep(*got[0])):
-            k.grime = k.rng.uniform(0.1, 0.6)
-            stone(k, got, y, mat=k.rng.choice(mats), paint=paint)
+        lay(k, poly, y, mats, joint, keep, paint, fit)
 
 
-def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone'), paint=0.03, along='x'):
-    """The stones of one step, two to four across."""
-    L = (x1 - x0) if along == 'x' else (z1 - z0); n = max(1, round(L / k.rng.uniform(0.5, 0.75))); at = [0.0]
+def courses(k, x0, x1, z0, z1, y, row=0.6, long=(0.7, 1.3), joint=0.009, mats=('flag', 'flag', 'stone'), keep=None, across='x', **how):
+    """Squared slabs in rows. across: the way the rows run."""
+    a0, a1, b0, b1 = (x0, x1, z0, z1) if across == 'x' else (z0, z1, x0, x1); n = max(1, round((b1 - b0) / row)); r = k.rng
+    for j in range(n):
+        p, q = b0 + (b1 - b0) * j / n, b0 + (b1 - b0) * (j + 1) / n; a = a0 - r.uniform(0, long[0]) * (long[0] != long[1])
+        while a < a1 - 1e-6:
+            L = r.uniform(*long); s, t = max(a, a0), min(a + L, a1); a += L
+            if a1 - t < long[0] * 0.4:
+                t = a = a1
+            if t - s > 0.06:
+                lay(k, [np.array(c if across == 'x' else c[::-1], float) for c in ((s, p), (t, p), (t, q), (s, q))], y, mats, joint, keep, 0, **{'cut': 0.03, **how})
+
+
+def rosette(k, x, z, y, radius):
+    """A compass of dark and pale stones let into a floor."""
+    k.grime = 0.3; at = lambda r, a: np.array((x + r * math.cos(a), z + r * math.sin(a)))
+    for r0, r1, n, mats in ((0.0, 0.5, 8, ('stone', 'flag')), (0.5, 1.15, 16, ('flag', 'clay')), (1.15, 1.5, 24, ('stone', 'stone')), (1.5, radius, 32, ('flag', 'stone'))):
+        for i in range(n):
+            a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n; poly = [at(r1, a), at(r1, b), at(r0, b), at(r0, a)] if r0 else [at(r1, a), at(r1, b), at(0, a)]
+            got = rounded(k.rng, poly, 0.008, step=0.3, cut=0.012)
+            if got:
+                k.grime = k.rng.uniform(0.1, 0.5); stone(k, got, y, mat=mats[i % 2], lift=0.002)
+
+
+def coping(k, a, b, y, way, wide=0.36, thick=0.13, mats=('flag', 'stone')):
+    """The row of slabs along an edge one can fall off, from a to b. way: (x, z), the way the drop lies."""
+    a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); n = max(1, round(L / k.rng.uniform(0.8, 1.1))); d = (b - a) / L; w = np.array(way, float)
+    for i in range(n):
+        p, q = a + d * (L * i / n + 0.006), a + d * (L * (i + 1) / n - 0.006); lo, hi = np.minimum(p, q), np.maximum(p, q); c = np.stack([lo, hi, lo - w * wide, hi - w * wide, lo + w * 0.035, hi + w * 0.035]); k.grime = k.rng.uniform(0.2, 0.7)
+        k.box((c[:, 0].min(), y - thick, c[:, 1].min()), (c[:, 0].max(), y + k.rng.uniform(-0.002, 0.003), c[:, 1].max()), k.rng.choice(mats), 0.016, skip='y-')
+
+
+def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone'), paint=0.03, along='x', size=(0.7, 1.1)):
+    """The stones of one step, side by side."""
+    L = (x1 - x0) if along == 'x' else (z1 - z0); n = max(1, round(L / k.rng.uniform(*size))); at = [0.0]
     for i in range(1, n):
         at.append(L * (i + k.rng.uniform(-0.2, 0.2)) / n)
     at.append(L)
     for a, b in zip(at, at[1:]):
         s = k.rng.uniform(-0.03, 0.03)
         p = [(x0 + a, z0), (x0 + b + s, z0), (x0 + b, z1), (x0 + a, z1)] if along == 'x' else [(x0, z0 + a), (x1, z0 + a), (x1, z0 + b), (x0, z0 + b)]
-        got = rounded(k.rng, [np.array(q, float) for q in p], 0.012, cut=0.035)
+        got = rounded(k.rng, [np.array(q, float) for q in p], 0.012, step=0.3, cut=0.035)
         if got:
             k.grime = k.rng.uniform(0.15, 0.6); stone(k, got, y, mat=k.rng.choice(mats), paint=paint, lift=0.003)
 
@@ -109,7 +139,7 @@ def tiles(k, o, across, down, w, run, pitch=0.21, show=0.36, hip=False):
     """A roof of barrel tiles. o: upper corner; across and down: which way; w and run: how far each way. hip: one side of a tent,
     from a point at the top to w at the bottom. Troughs first, covers over them."""
     r = k.rng; o, u, d = V(o), V(across).normalized(), V(down).normalized(); n = u.cross(d).normalized(); n = n if n.y > 0 else -n
-    cols, rows = max(1, round(w / pitch)), max(1, math.ceil(run / show)); p = w / cols; seg = 7
+    cols, rows = max(1, round(w / pitch)), max(1, math.ceil(run / show)); p = w / cols; seg = 5
     for c in range(cols + 1):
         for j in range(rows):
             for cover in ((True,) if c == cols else (False, True)):

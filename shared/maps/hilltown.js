@@ -149,8 +149,8 @@ mirror(() => {
   box(7.5, 6, 3, 3.2, 1.1, 1.2, 'stall'); box(12.2, 6, 4.6, 1.2, 1.15, 1.2, 'crate');
   box(12, 6, 10, 0.8, 1.5, 0.8, 'plaster'); wall(true, 21, 12, 14.4, 6, 8.1);
   box(5.4, 9, -1.4, 0.8, 1.5, 0.8, 'plaster'); box(10.5, 12, -10, 0.8, 1.5, 0.8, 'plaster'); wall(true, 21, 3.5, 8, 9, 11.1);
-  box(7.5, 9, -6, 2.2, 0.8, 1.2, 'planter');
-  box(6.5, 12, -21, 1.5, 0.8, 1.5, 'planter'); block(26.6, 27.8, -18.6, -15.6, 12, 14.3, 'plaster');
+  box(7.5, 9, -6, 2.2, 0.8, 1.2, 'planter'); box(7.5, 9.8, -6, 0.24, 1.5, 0.24, 'trunk');
+  box(6.5, 12, -21, 1.5, 0.8, 1.5, 'planter'); box(6.5, 12.8, -21, 0.24, 1.5, 0.24, 'trunk'); block(26.6, 27.8, -18.6, -15.6, 12, 14.3, 'plaster');
 });
 
 // ---- the edges. Nobody gets past them at any height: the unseen part stands a finger's breadth behind the wall below it

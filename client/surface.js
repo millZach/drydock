@@ -163,6 +163,7 @@ const SURFACE = /* glsl */`
 
   vec3 top = mix(m0.rgb * pow(clamp(la, 0.05, 4.0), 0.75), ca, m0.a);
   top *= 0.86 + 0.28 * nBig.g;                                   // nothing big is one even colour
+  if (m4.z > 0.0) top *= mix(vec3(1.0), vec3(0.58, 0.53, 0.45), smoothstep(0.4, 1.0, grime) * smoothstep(0.36, 0.6, run) * side * 0.8);      // what rain washes down a wall
   vec3 stain = mb / max(max(mb.r, mb.g), mb.b);
   top *= mix(vec3(1.0), stain * 0.9, halo * 0.62);
   float rough = m1.w < 0.0 ? sa.b : clamp(m1.w + (sa.b - m2.w) * 0.9 + (nMid.r - 0.5) * 0.16 + halo * 0.14, 0.05, 1.0);
@@ -199,7 +200,7 @@ const SURFACE = /* glsl */`
 `;
 const NORMAL = /* glsl */`
   vec3 tl = vKind.y == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), bl = vKind.y == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-  tl = normalize(tl - own * dot(own, tl)); bl = normalize(bl - own * dot(own, bl));
+  tl -= own * dot(own, tl); bl -= own * dot(own, bl); tl /= max(length(tl), 1e-4); bl /= max(length(bl), 1e-4);      // a normal may lie along one of them
   bump.xy *= 0.95;
   // a chipped edge has a lip that catches the light
   vec2 lip = vec2(dFdx(gone), dFdy(gone)) * 0.0011;
