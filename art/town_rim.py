@@ -20,6 +20,7 @@ import bmesh
 import bpy
 import numpy as np
 
+import front
 import house
 import quay
 import town
@@ -62,7 +63,7 @@ def free(wall, u, y, w, h):
     for s in town.SOLIDS:
         if s['kind'] == 'mesh' or s['mat'] == 'bound' or border(s):
             continue
-        a, b = town.spans(s); lo, hi = sorted((at + n * 0.02, at + n * 0.3)); m = 0.12
+        a, b = front.spans(s); lo, hi = sorted((at + n * 0.02, at + n * 0.3)); m = 0.12
         if a[i] < hi and b[i] > lo and a[2 - i] < u + w / 2 + m and b[2 - i] > u - w / 2 - m and a[1] < y + h + m and b[1] > y - 0.02:
             return False
     return True
@@ -135,7 +136,7 @@ def walls(name, lo, hi, every, voxel=0.1):
             near.append(f)
     for s in town.SOLIDS:                                                  # the blocks themselves, so that corners close: a little smaller where
         if border(s):                                                      # a front stands before them, and past the edge where nobody looks
-            a, b = (np.array(v) for v in town.spans(s)); thin = b - a < 1.01; m = np.where(thin[[2, 1, 0]], -0.08, 0.08); m[1] = 0; a += m; b -= m
+            a, b = (np.array(v) for v in front.spans(s)); thin = b - a < 1.01; m = np.where(thin[[2, 1, 0]], -0.08, 0.08); m[1] = 0; a += m; b -= m
             for i in (0, 2):
                 if b[i] > (30.9, 0, 24.8)[i]: b[i] += 0.4
                 if a[i] < (-30.9, 0, -24.8)[i]: a[i] -= 0.4
@@ -148,17 +149,16 @@ def walls(name, lo, hi, every, voxel=0.1):
                 y0 = g(e); h = r.uniform(3.2, 4.6)
                 if all(not (abs(e - u) < w / 2 + 0.5 and y < y0 + h) for u, y, w, *_ in (*f['holes'], *f['doors'])) and free(f['wall'], e, y0 + 0.1, 0.8, h):
                     for j in range(16):
-                        t = j / 16; slab(L, f, e - 0.4 + 0.08 * t, e + 0.4 - 0.08 * t, low if j == 0 else y0 + h * t, y0 + h * (t + 1 / 16), -0.2, d + REACH * (1 - t) ** 0.8, 'lime_old', grime=0.35)
+                        t = j / 16; slab(L, f, e - 0.4 + 0.08 * t, e + 0.4 - 0.08 * t, low if j == 0 else y0 + h * t, y0 + h * (t + 1 / 16), -0.2, d + 0.13 * (1 - t) ** 0.8, 'lime_old', grime=0.35)
     for f in near:
         for u, y, w, h, *_ in (*f['holes'], *f['doors']):
             p, q = np.sort([out_of(f['wall'], u - w / 2 - 0.05, y - 0.05, -0.5), out_of(f['wall'], u + w / 2 + 0.05, y + h + 0.05, 0.3)], axis=0); L.cut(p, q)
     ob = L.build(within=(lo, hi), finest=4, adaptivity=0.7); coat(ob.data, near)
     me = ob.data; co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = coarse(co.reshape(-1, 3), 128); me.vertices.foreach_set('co', co.ravel()); vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
     col = me.color_attributes['Col'].data; c = np.empty(len(vi) * 4, np.float32); col.foreach_get('color', c); c = c.reshape(-1, 4); p = co[vi]           # Blender's axes: z up, y = -z
-    for f in near:                                                         # the edge of the hole lies behind its frame: worn and dirty there, it reads as a scorch mark
-        i = 0 if f['wall'][0][0] == 'x' else 1; u, off = (-p[:, 1], p[:, 0]) if i == 0 else (p[:, 0], -p[:, 1])
-        for v, y, w, h, *_ in (*f['holes'], *f['doors']):
-            by = (np.abs(u - v) < w / 2 + 0.45) & (p[:, 2] > y - 0.4) & (p[:, 2] < y + h + 0.7) & (np.abs(off - f['wall'][1]) < 0.7); c[by, 0] = 0; c[by, 1] = np.minimum(c[by, 1], f['grime'] + 0.08)
+    for f in near:                                                         # the faces are large: one dirty corner, at a hole or under a ledge, would smear over metres of wall
+        i = 0 if f['wall'][0][0] == 'x' else 1; u, off = (-p[:, 1], p[:, 0]) if i == 0 else (p[:, 0], -p[:, 1]); on = (np.abs(off - f['wall'][1]) < 0.5) & (u > f['a'] - 0.01) & (u < f['b'] + 0.01)
+        c[on, 0] *= (p[on, 2] > f['top'] - 0.3) | (np.minimum(u[on] - f['a'], f['b'] - u[on]) < 0.1); c[on, 1] = f['grime'] + 0.1 * noise(p[on], 2.6, 5)
     foot = np.where(np.abs(p[:, 0]) > 30.5, np.interp(p[:, 1], (-12.01, -12, -9, -4, 5.99, 6, 9, 14), (0, 3, 3, 6, 6, 9, 9, 12)), lo[1] + 0.5); up = np.maximum(p[:, 2] - foot, 0)
     c[:, 1] = np.clip(c[:, 1] + 0.55 * np.exp(-up / 0.25) + 0.2 * np.exp(-up / 1.1), 0, 1); c[:, :2] = coarse(c[:, :2], 20); col.foreach_set('color', c.ravel())
     own = me.attributes['own'].data; q = np.empty(len(vi) * 3, np.float32); own.foreach_get('vector', q); q = coarse(q, 24); own.foreach_set('vector', q)
@@ -275,7 +275,7 @@ def build_hill_rim():
             for hole in f['holes']:
                 u, y, w, h, kind, lit = hole
                 with town.facing(k, f['wall'], u, y, out):
-                    window(k, w, h, f['paint'], kind, lit, 0.115 if y < f['ground'](u) + 5 else 0.19)
+                    window(k, w, h, f['paint'], kind, lit, 0.125 if y < f['ground'](u) + 5 else 0.24)
                     if hole is f.get('stand'):
                         balcony(k, w + 0.55)
             for u, y, w, h in f['doors']:
@@ -311,7 +311,7 @@ def build_hill_rim():
                     continue
                 at = lambda du, dy, dz: V(out_of(f['wall'], u + du, y + dy, dz - f['back'])); k.grime = 0.5; vine(k, [at(0.1 * math.sin(i * 1.7), high * i / 5, 0.05) for i in range(6)], 0.034, 0.012); vine(k, [at(0.09 + 0.12 * math.sin(i * 1.3 + 1), high * 0.8 * i / 4, 0.045) for i in range(5)], 0.02, 0.008)
                 flat = lambda a, b, c: (c, b, a) if f['wall'][0][0] == 'x' else (a, b, c); blobs = [(*at(r.uniform(-0.4, 0.4), high * q, 0.07), *flat(r.uniform(0.35, 0.75), r.uniform(0.35, 0.6), 0.14)) for q in (0.42, 0.58, 0.7, 0.82, 0.92, 1.0, 1.02)]
-                bush(g, blobs, 1200, (0.062, 0.11), 0.6 if s < 0 else 0, behind=lambda p: (p[:, 0 if f['wall'][0][0] == 'x' else 2] - out_of(f['wall'], 0, 0, 0.01)[0 if f['wall'][0][0] == 'x' else 2]) * (1 if f['wall'][0][1] == '+' else -1) < 0); grown += 1; break
+                bush(g, blobs, 1080, (0.064, 0.114), 0.6 if s < 0 else 0, behind=lambda p: (p[:, 0 if f['wall'][0][0] == 'x' else 2] - out_of(f['wall'], 0, 0, 0.01)[0 if f['wall'][0][0] == 'x' else 2]) * (1 if f['wall'][0][1] == '+' else -1) < 0); grown += 1; break
         k.build(); g.rows = [(coarse(v, 128), coarse(no, 8), *rest) for v, no, *rest in g.rows]; ob = g.build(); del ob['thin']; ob.data.attributes['part'].data.foreach_set('value', np.ones(len(ob.data.polygons), np.int32))      # seen from one side only; all leaves of one kind, which packs better
 
 
@@ -476,14 +476,14 @@ def olive(k, g, x, y, z, s, near):
     for h in heads:
         g.lump(*h[:3], *(v * (1, 0.84, 0.72)[near] for v in h[3:]), *((6, 3), (8, 4), (10, 6))[near], (0.2, 0.22, 0.16)[near], mats=('leaf_dry', 'leaf_dry', 'leaf'), rag=(0.5, 0.3, 0.1)[near])
     if near:
-        g.leaves(heads, (0, 130, 1000)[near], ((0, 0), (0.3, 0.62), (0.17, 0.38))[near], 0.5, mats=('leaf_dry', 'leaf_dry', 'leaf'))
+        g.leaves(heads, (0, 110, 880)[near], ((0, 0), (0.3, 0.62), (0.17, 0.38))[near], 0.5, mats=('leaf_dry', 'leaf_dry', 'leaf'))
 
 
 def cypress(g, x, y, z, h, near):
     w = h * g.r.uniform(0.07, 0.1); t = np.linspace(0.03, 0.97, (5, 7, 12)[near]); rad = np.interp(t, (0, 0.06, 0.2, 0.36, 0.6, 0.8, 0.93, 1), (0.35, 0.7, 0.96, 1, 0.78, 0.48, 0.2, 0.05)) * w
     g.body(x, y, z, np.stack([rad * (1, 0.9, 0.8)[near], t * h], 1), (5, 6, 9)[near], 0.12, ('leaf',), deep='leaf', rag=(0.5, 0.3, 0.1)[near])
     if near:
-        g.leaves([(x, y + h * a, z, w * q, h * 0.14, w * q) for q, a in ((0.7, 0.07), (0.92, 0.18), (1.0, 0.32), (0.92, 0.46), (0.74, 0.6), (0.52, 0.74), (0.3, 0.86))], (0, 90, 650)[near], ((0, 0), (0.4, 0.85), (0.2, 0.45))[near], 0.34, hang=-2.4, mats=('leaf', 'leaf', 'scrub'))
+        g.leaves([(x, y + h * a, z, w * q, h * 0.14, w * q) for q, a in ((0.7, 0.07), (0.92, 0.18), (1.0, 0.32), (0.92, 0.46), (0.74, 0.6), (0.52, 0.74), (0.3, 0.86))], (0, 80, 540)[near], ((0, 0), (0.4, 0.85), (0.2, 0.45))[near], 0.34, hang=-2.4, mats=('leaf', 'leaf', 'scrub'))
 
 
 def shrub(g, x, y, z, s, near):
@@ -491,7 +491,7 @@ def shrub(g, x, y, z, s, near):
     for _ in range((1, 2, 3)[near]):
         b = (x + r.uniform(-0.5, 0.5) * s, y + 0.2 * s, z + r.uniform(-0.5, 0.5) * s, *(s * r.uniform(a, b) for a, b in ((0.5, 0.95), (0.35, 0.65), (0.5, 0.95)))); g.lump(*b[:3], *(v * (1, 0.85, 0.75)[near] for v in b[3:]), *((5, 2), (6, 3), (8, 4))[near], 0.25, mats=('leaf', 'leaf_dry', 'scrub'), rag=(0.5, 0.3, 0.1)[near])
         if near:
-            g.leaves([b], (0, 20, 110)[near], ((0, 0), (0.25, 0.5), (0.14, 0.32))[near], 0.45, mats=('leaf', 'leaf_dry', 'leaf_dry'))
+            g.leaves([b], (0, 16, 80)[near], ((0, 0), (0.25, 0.5), (0.14, 0.32))[near], 0.45, mats=('leaf', 'leaf_dry', 'leaf_dry'))
 
 
 def boulder(g, x, y, z, s):
@@ -561,10 +561,10 @@ def home(k, x, y, z, w, d, h, ry, wall, paint, near, roof='flat', down=4.0, hidd
         for turn, wide, off in ((0, w, d / 2), (math.pi / 2, d, w / 2), (-math.pi / 2, d, w / 2)):
             n = max(1, round(wide / 2.6))
             with k.at(ry=turn), k.at(z=off):
-                for j in range(max(1, int(h / 2.9))):
+                for j in range(max(0 if hidden else 1, int((h - hidden) / 2.9))):
                     for i in range(n):
-                        u, v = (i + 0.5) * wide / n - wide / 2 + r.uniform(-0.2, 0.2), 0.95 + j * 2.9 - (0.95 if j == 0 and r.random() < 0.3 else 0); a = turn + ry
-                        if v >= hidden and r.random() < (0.8 if turn == 0 else 0.5) and (down < 1 or max(land([x + (u + e) * math.cos(a) + (off + 0.3) * math.sin(a) for e in (-0.9, 0.9)], [z - (u + e) * math.sin(a) + (off + 0.3) * math.cos(a) for e in (-0.9, 0.9)])) < y + max(v - 0.1, 0.3)):
+                        u, v = (i + 0.5) * wide / n - wide / 2 + r.uniform(-0.2, 0.2), hidden + 0.95 + j * 2.9 - (0.95 if j == 0 and not hidden and r.random() < 0.3 else 0); a = turn + ry
+                        if r.random() < (0.8 if turn == 0 else 0.5) and (down < 1 or max(land([x + (u + e) * math.cos(a) + (off + 0.3) * math.sin(a) for e in (-0.9, 0.9)], [z - (u + e) * math.sin(a) + (off + 0.3) * math.cos(a) for e in (-0.9, 0.9)])) < y + max(v - 0.1, 0.3)):
                             opening(k, u, v, paint, near)
 
 
@@ -592,11 +592,11 @@ def neighbours(k, every):
             continue
         (way, at), s, a, b, top, deep = f['wall'], f['side'], f['a'], f['b'], f['top'], r.uniform(5, 8); wall = 'lime' if f['mat'] == 'lime_rubble' else f['mat']; y = f['ground']((a + b) / 2)
         x, z, w, d = (s * (31.95 + deep / 2), (a + b) / 2, deep, b - a) if way[0] == 'x' else ((a + b) / 2, -25.95 - deep / 2, b - a, deep)
-        more = r.uniform(4, 7.5) if way[0] == 'z' else r.choice((0.1, 0.35, 0.6)); home(k, x, y, z, w, d, top - y + more, 0, wall, f['paint'], 2, hidden=top - y + 0.4); top += more; taken.append((x, z, max(w, d) * 0.62))
+        more = r.choice((3.6, 6.3, 6.6)) if way[0] == 'z' else r.choice((0.1, 0.35, 0.6)); home(k, x, y, z, w, d, top - y + more, 0, wall, f['paint'], 2, hidden=top - y + 0.4); top += more; taken.append((x, z, max(w, d) * 0.62))
         if r.random() < 0.6:                                               # one room more, set back
             q = 0.62; home(k, x + s * w * 0.12 * (way[0] == 'x'), top, z + d * r.uniform(-0.12, 0.12) - d * 0.12 * (way[0] == 'z'), w * q, d * q, 2.9, 0, r.choice(('lime', 'lime_old', wall)), f['paint'], 2, r.choice(('flat', 'flat', 'tile')), down=0.1)
     for s in (1, -1):
-        home(k, s * 20.5, 12, -28.4, 8.6, 4.8, r.uniform(13.4, 15.5), 0, 'lime_old' if s > 0 else 'lime', 'paint_green' if s > 0 else 'paint_blue', 2, r.choice(('flat', 'tile')), hidden=10.4); taken.append((s * 20.5, -28.4, 5))
+        home(k, s * 20.5, 12, -28.4, 8.6, 4.8, r.choice((13.6, 16.4)), 0, 'lime_old' if s > 0 else 'lime', 'paint_green' if s > 0 else 'paint_blue', 2, r.choice(('flat', 'tile')), hidden=10.4); taken.append((s * 20.5, -28.4, 5))
         for _ in range(400):
             x, z = s * r.uniform(36, 78), r.uniform(-62, 19); w, d = r.uniform(6, 10), r.uniform(5, 7.5)
             if r.random() < (abs(x) - 36) / 70 or any(math.hypot(x - a, z - b) < c + max(w, d) * 0.62 for a, b, c in taken):
@@ -686,7 +686,7 @@ def shoreline(k):
     for i in range(16):                                                    # the quay's face, which only the sea sees
         k.grime = r.uniform(0.4, 0.8); k.box((-32 + i * 4, -1.7, 24.6), (-28 + i * 4 - 0.02, -0.02, 25.04 + r.uniform(0, 0.03)), 'stone', 0.03, skip='y- z-')
     g = Crowns(35)
-    for i in range(180):                                                   # boulders along both feet of the breakwater and round its head, the smaller ones higher up
+    for i in range(160):                                                   # boulders along both feet of the breakwater and round its head, the smaller ones higher up
         t = r.random(); (x, z), (a, b) = breakwater(t), breakwater(t + 0.01); e = math.hypot(a - x, b - z); s = min(1.5, 0.45 * math.exp(r.gauss(0.2, 0.42))); out = (1.35 + s * 0.5 + r.random() ** 1.5 * 1.7) * r.choice((-1, 1))
         if i < 26:
             (x, z), q = breakwater(1), r.uniform(0, 6.283); a, b, e, out = x - math.sin(q), z + math.cos(q), 1, 2.6 + s * 0.4 + r.uniform(0, 1.0)
