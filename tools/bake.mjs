@@ -1,5 +1,6 @@
-// Bakes sky light and bounced light into a 3D grid: public/models/dock.light.bin.
-//   node tools/bake.mjs [--rays 96] [--step 0.5] [--threads 10]
+// Bakes sky light and bounced light into a 3D grid: public/models/<map>.light.bin.
+//   node tools/bake.mjs [map] [--rays 96] [--step 0.5] [--threads 10]
+// The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes.
 // Rays leave every grid point once; what they hit is kept, then light is passed round four times.
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -7,9 +8,10 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 
-const TABLE = JSON.parse(readFileSync('client/materials.json', 'utf8')), SETS = JSON.parse(readFileSync('client/surfaces.json', 'utf8')).sets;
+const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
+const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const MIN = [-37, 0.25, -23], SPAN = [74, 14.5, 46];
+const { min: MIN, span: SPAN } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -42,7 +44,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 if (isMainThread) {
   const rays = arg('rays', 96), step = arg('step', 0.5), threads = arg('threads', Math.max(2, Math.min(10, os.cpus().length >> 1))), t0 = Date.now();
   const res = SPAN.map((s) => Math.round(s / step) + 1), count = res[0] * res[1] * res[2];
-  const [pos, mat] = load(['shell', 'ship', 'crane', 'props', 'yard']);
+  const [pos, mat] = load(TABLE.models);
   const position = shared(Float32Array, pos.length); position.set(pos);
   const kind = shared(Uint8Array, mat.length); kind.set(mat);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3));
@@ -55,7 +57,7 @@ if (isMainThread) {
     tri: shared(Int32Array, count * rays), dist: shared(Float32Array, count * rays), bad: shared(Uint8Array, count),
     grid: [shared(Float32Array, count * 16), shared(Float32Array, count * 16)],
   };
-  const pool = Array.from({ length: threads }, () => new Worker(new URL(import.meta.url), { workerData: data }));
+  const pool = Array.from({ length: threads }, () => new Worker(new URL(import.meta.url), { workerData: data, argv: process.argv.slice(2) }));
   const run = (job) => new Promise((done, fail) => {
     let next = 0, open = 0; const rows = res[1] * res[2];
     const feed = (w) => { if (next < rows) { open++; w.postMessage({ ...job, row: next++ }); } else if (!open) { for (const p of pool) p.removeAllListeners('message'); done(); } };
@@ -69,7 +71,7 @@ if (isMainThread) {
 } else {
   const { rays, step, res, position, index, kind, tree, tri, dist, bad, grid } = workerData;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
-  const bvh = MeshBVH.deserialize(tree, g, { setIndex: false }), alb = albedos(), sky = JSON.parse(readFileSync('art/build/sky.json', 'utf8'));
+  const bvh = MeshBVH.deserialize(tree, g, { setIndex: false }), alb = albedos(), sky = json(`art/build/${MAP}.sky.json`);
   const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
   // directions spread evenly over the sphere; each point turns the set by its own amount
   const dirs = Array.from({ length: rays }, (_, i) => { const y = 1 - (2 * i + 1) / rays, r = Math.sqrt(1 - y * y), t = i * 2.399963; return [Math.cos(t) * r, y, Math.sin(t) * r]; });
@@ -111,7 +113,7 @@ if (isMainThread) {
           const h = bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400), o = p * rays + i;
           if (!h) { tri[o] = -1; continue; }
           normal(h.faceIndex);
-          if (n.dot(ray.direction) > 0) { back++; tri[o] = -2; dist[o] = h.distance; continue; }
+          if (n.dot(ray.direction) > 0) { if (THIN[kind[h.faceIndex]]) n.negate(); else { back++; tri[o] = -2; dist[o] = h.distance; continue; } }
           // the sign of the distance remembers whether the sun shines there
           let lit = n.dot(SUN) > 0;
           if (lit) { ray.origin.addScaledVector(ray.direction, h.distance - 0.004).addScaledVector(n, 0.01); ray.direction.copy(SUN); lit = !bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, 400); }
@@ -127,7 +129,7 @@ if (isMainThread) {
           if (open) skyAt(d, col);
           else if (t === -2) col.fill(0);
           else {
-            const s = dist[p * rays + i], m = alb[kind[t]], r = Math.abs(s); normal(t);
+            const s = dist[p * rays + i], m = alb[kind[t]], r = Math.abs(s); normal(t); if (THIN[kind[t]] && n.dot(d) > 0) n.negate();
             const e = first ? null : sample(G, x + d.x * r + n.x * step * 0.62, y + d.y * r + n.y * step * 0.62, z + d.z * r + n.z * step * 0.62), cs = s > 0 ? Math.max(0, n.dot(SUN)) : 0;
             for (let k = 0; k < 3; k++) col[k] = m[k] / Math.PI * (POWER[k] * cs + (e ? irradiance(e, k, n.x, n.y, n.z) : 0));
           }
@@ -170,6 +172,6 @@ function write(G, res, step) {
   }
   let head = JSON.stringify({ min: MIN, res, step, max }); while ((head.length + 4) % 4) head += ' ';
   const out = Buffer.concat([Buffer.from(new Uint32Array([head.length]).buffer), Buffer.from(head), Buffer.from(mean.buffer), Buffer.from(dir.buffer)]);
-  writeFileSync('public/models/dock.light.bin', out);
-  console.log(`dock.light.bin ${(out.length / 1e6).toFixed(1)} MB, brightest ${max.toFixed(2)}`);
+  writeFileSync(`public/models/${MAP}.light.bin`, out);
+  console.log(`${MAP}.light.bin ${(out.length / 1e6).toFixed(1)} MB, brightest ${max.toFixed(2)}`);
 }

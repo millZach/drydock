@@ -1,0 +1,103 @@
+"""Plants and pots for Hill Town. Leaves are real little surfaces, folded along the middle, thousands to a plant; light comes through
+them (`thin` in client/maps/hilltown.json). Nothing here stops a bullet except the pots."""
+import math
+
+import bpy
+import numpy as np
+
+from lime import finish, noise
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+
+
+class Green:
+    """Collects leaves and makes one mesh of them."""
+
+    def __init__(self, name, seed=0):
+        self.name, self.r, self.rows = name, np.random.default_rng(seed), []
+
+    def leaves(self, p, along, face, size, wide, mat, body=None, fold=0.28, grime=0.2):
+        """One leaf per row: its stem at p, its tip toward `along`, its upper side toward `face`. body: which way the bush as a whole faces there."""
+        n = len(p)
+        if not n:
+            return
+        a = unit(along); f = unit(face - a * (face * a).sum(1, keepdims=True)); s = np.cross(a, f); L = np.broadcast_to(size, n)[:, None]; W = L * wide * 0.5
+        mid = p + a * L * 0.42 + f * W * fold
+        v = np.stack([p, mid + s * W, p + a * L - f * L * 0.08, mid - s * W], 1)                 # stem, right, tip, left
+        fr, fl = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), np.cross(v[:, 2] - v[:, 0], v[:, 3] - v[:, 0])
+        no = np.stack([unit(fr + fl), unit(fr), unit(fr + fl), unit(fl)], 1); no *= np.sign((no * f[:, None]).sum(2, keepdims=True) + 1e-9)
+        if body is not None:
+            no = unit(no * 0.55 + unit(body)[:, None] * 0.6)
+        swap = ((fr + fl) * f).sum(1) < 0
+        self.rows.append((v, no, swap, mat, np.broadcast_to(grime, n)))
+
+    def build(self):
+        v = np.concatenate([r[0] for r in self.rows]); no = np.concatenate([r[1] for r in self.rows]); swap = np.concatenate([r[2] for r in self.rows]); n = len(v)
+        names = sorted({r[3] for r in self.rows}); mat = np.concatenate([np.full(len(r[0]), names.index(r[3])) for r in self.rows]); grime = np.concatenate([r[4] for r in self.rows])
+        idx = np.where(swap[:, None], [[0, 2, 1, 0, 3, 2]], [[0, 1, 2, 0, 2, 3]]); faces = (idx + np.arange(n)[:, None] * 4).reshape(-1, 3)
+        me = bpy.data.meshes.new(self.name); me.from_pydata(v.reshape(-1, 3).tolist(), [], faces.tolist())
+        for m in names:
+            me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
+        me.polygons.foreach_set('material_index', np.repeat(mat, 2).astype(np.int32))
+        co, nn = v.reshape(-1, 3)[faces.ravel()], no.reshape(-1, 3)[faces.ravel()]; col = np.zeros((len(co), 4)); col[:, 1] = np.repeat(grime, 6); col[:, 3] = 1
+        finish(me, co, nn, np.abs(nn.reshape(-1, 3, 3).sum(1)).argmax(1), np.repeat(self.r.integers(0, 250, n), 2), col, np.full(n * 2, 3))
+        ob = bpy.data.objects.new(self.name, me); ob['thin'] = 1; bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+def bush(g, blobs, count, size=(0.04, 0.075), flower=0.6, mats=('bract', 'bract_pale', 'leaf', 'leaf_dry'), behind=None, droop=0.35, wide=0.95):
+    """Leaves over a heap of blobs (x, y, z, rx, ry, rz). flower: how much of the outside is in bloom. behind(p): where leaves may not be."""
+    r = g.r; b = np.array(blobs, float); area = (b[:, 3] * b[:, 4] + b[:, 4] * b[:, 5] + b[:, 3] * b[:, 5]); pick = r.choice(len(b), int(count * 1.9), p=area / area.sum())
+    d = unit(r.normal(size=(len(pick), 3))); d[:, 1] += 0.15; d = unit(d); c, rad = b[pick, :3], b[pick, 3:]
+    lump = 1 + 0.22 * noise(c + d * rad * 0.9, 0.3, 5) + 0.10 * noise(c + d * rad, 0.11, 6)
+    depth = 1 - r.random(len(pick)) ** 2.2 * 0.5; p = c + d * rad * (lump * depth)[:, None]; out = unit(d / rad)
+    q = ((p[:, None] - b[None, :, :3]) / b[None, :, 3:]); inside = (q ** 2).sum(2); inside[np.arange(len(p)), pick] = 9
+    ok = inside.min(1) > 0.62
+    if behind is not None:
+        ok &= ~behind(p)
+    p, out, depth = p[ok][:count], out[ok][:count], depth[ok][:count]; n = len(p)
+    bloom = noise(p, 0.42, 7) * 0.55 + r.normal(0, 0.22, n) + (depth - 0.86) * 2.2; cut = np.quantile(bloom, 1 - flower); red = bloom > cut
+    tilt = r.normal(size=(n, 3)); face = unit(out + tilt * 0.55); along = unit(tilt - out * (tilt * out).sum(1, keepdims=True) + (0, -droop, 0) + out * 0.25)
+    L = r.uniform(*size, n); pale = r.random(n) < 0.3; dry = r.random(n) < 0.14
+    for m, at, w in ((mats[0], red & ~pale, wide), (mats[1], red & pale, wide), (mats[2], ~red & ~dry, 0.62), (mats[3], ~red & dry, 0.62)):
+        g.leaves(p[at], along[at], face[at], L[at] * (1 if w == wide else 1.25), w, m, out[at], grime=0.1 + 0.7 * (1 - depth[at]))
+
+
+def shoot(g, path, every=0.03, size=0.055, flower=0.4, mats=('bract', 'leaf')):
+    """Leaves along a hanging or climbing twig (points)."""
+    q = np.array(path, float); seg = np.linalg.norm(np.diff(q, axis=0), axis=1); s = np.concatenate([[0], np.cumsum(seg)]); n = max(2, int(s[-1] / every)); t = np.linspace(0, s[-1], n)
+    p = np.stack([np.interp(t, s, q[:, i]) for i in range(3)], 1); d = unit(np.gradient(p, axis=0)); r = g.r
+    side = unit(np.cross(d, r.normal(size=(n, 3)))); red = r.random(n) < np.linspace(flower * 0.4, flower * 1.6, n); L = size * r.uniform(0.7, 1.2, n) * np.linspace(1.1, 0.7, n)
+    for m, at in ((mats[0], red), (mats[1], ~red)):
+        g.leaves(p[at], side[at] + d[at] * 0.6, np.cross(side[at], d[at]) + (0, 0.5, 0), L[at], 0.8, m)
+
+
+def vine(k, points, r0=0.028, r1=0.006, mat='wood'):
+    """A woody stem through points, thinner toward the end, never quite straight."""
+    from kit import V, frame
+    p = [V(q) for q in points]; out = []
+    for i in range(len(p) - 1):                                            # Catmull-Rom
+        a, b, c, d = p[max(i - 1, 0)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
+        for j in range(6):
+            t = j / 6; out.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) + V([k.rng.gauss(0, 0.004) for _ in range(3)]))
+    out.append(p[-1]); seg, pts, faces, u = 7, [], [], None
+    for i, q in enumerate(out):
+        d = (out[min(i + 1, len(out) - 1)] - out[max(i - 1, 0)]).normalized(); u = frame(d)[0] if u is None else (u - d * u.dot(d)).normalized(); w = d.cross(u); rad = r0 + (r1 - r0) * (i / (len(out) - 1)) ** 0.7
+        pts += [q + (u * math.cos(a) + w * math.sin(a)) * rad * k.rng.uniform(0.85, 1.15) for a in [2 * math.pi * j / seg for j in range(seg)]]
+    for i in range(len(out) - 1):
+        faces += [(i * seg + j, i * seg + (j + 1) % seg, (i + 1) * seg + (j + 1) % seg, (i + 1) * seg + j) for j in range(seg)]
+    k.piece(pts, faces, mat)
+
+
+def pot(k, r=0.2, h=0.36, kind='rim', mat='clay'):
+    """A clay pot, earth and all, standing on y = 0. Returns the height of the earth."""
+    k.grime = k.rng.uniform(0.2, 0.7)
+    prof = {
+        'rim': [(0, 0), (r * 0.64, 0), (r * 0.67, 0.012), (r * 0.9, h * 0.74), (r * 0.92, h * 0.76), (r * 1.0, h * 0.77), (r * 1.02, h * 0.8), (r * 1.02, h * 0.97), (r * 0.99, h), (r * 0.9, h), (r * 0.87, h * 0.96), (r * 0.84, h * 0.86), (0, h * 0.86)],
+        'belly': [(0, 0), (r * 0.5, 0), (r * 0.54, 0.015), (r * 0.82, h * 0.22), (r * 1.0, h * 0.5), (r * 0.96, h * 0.7), (r * 0.72, h * 0.88), (r * 0.7, h * 0.92), (r * 0.82, h * 0.97), (r * 0.8, h), (r * 0.66, h), (r * 0.6, h * 0.93), (0, h * 0.9)],
+    }[kind]
+    k.lathe((0, 0, 0), (0, 1, 0), prof[:-2] + [prof[-2]], mat, 26, caps=False)
+    k.grime = 0.9; k.lathe((0, prof[-1][1], 0), (0, 1, 0), [(prof[-2][0] * 1.01, 0), (0.0, 0.012)], 'wood_dark', 18, caps=False)
+    return prof[-1][1]

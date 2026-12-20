@@ -2,7 +2,8 @@
 
     blender -b --factory-startup -P art/export.py -- dock container ...
 
-Each name is a module in art/ with build(); the result is public/models/<name>.bin:
+Each name is a module in art/ with build(); the result is public/models/<name>.bin. A module for another map than the dock
+says which: MAP = 'hilltown'. One that makes several models has build_<name>() for each, and is called <module>:<name>.
   u32 'DOCK', u32 header length, JSON header, then per mesh a block of 16-byte vertices and its u16 indices.
   vertex: u16 x3 position inside the mesh's bounds, u8 material, u8 uv axis | i16 x2 octahedral normal |
           u8 part, u8 wear, u8 grime, u8 openness (gear only: how much of the sky a point sees)
@@ -24,8 +25,9 @@ from mathutils.bvhtree import BVHTree
 
 ART = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-MODELS = ART.parent / 'public' / 'models'
-TABLE = json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
+import maps  # noqa: E402
+
+TABLE = maps.table()
 NAMES = list(TABLE['materials']) + list(TABLE['gear'])                      # gear: things held or worn, with their own shader
 LIMIT = 65000
 
@@ -49,7 +51,7 @@ def mesh_arrays(ob, deps):
         a = np.empty(len(coll) * size, dtype); coll.foreach_get(name, a); return a.reshape(-1, size) if size > 1 else a
     vi = get(me.loops, 'vertex_index', 1, np.int32)
     co = get(me.vertices, 'co', 3)[vi][:, [0, 2, 1]] * (1, 1, -1)
-    no = get(me.corner_normals, 'vector', 3)[:, [0, 2, 1]] * (1, 1, -1)
+    no = get(me.attributes['own'].data, 'vector', 3).astype(float) if 'own' in me.attributes else get(me.corner_normals, 'vector', 3)[:, [0, 2, 1]] * (1, 1, -1)
     col = get(me.color_attributes['Col'].data, 'color', 4)
     axis = get(me.attributes['axis'].data, 'value', 1, np.int32)
     part = get(me.attributes['part'].data, 'value', 1, np.int32)
@@ -185,7 +187,12 @@ def split(tri, centers, count):
 
 def export(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    extra = importlib.import_module(name).build() or {}
+    module, _, part = name.partition(':')
+    mod = importlib.import_module(module); build = getattr(mod, f'build_{part}' if part else 'build'); name = part or module
+    if hasattr(mod, 'MAP'):
+        NAMES[:] = maps.table(mod.MAP)['materials']
+        assert len(NAMES) <= 28, 'gear starts at 28'
+    extra = build() or {}
     binds, worn, dress = extra.pop('bind', {}), extra.pop('worn', {}), extra.pop('dress', None); fine = 0.5 if extra.pop('coarse', 0) else 0.22
     if extra.get('gear'):
         for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
@@ -215,11 +222,11 @@ def export(name):
                 blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
     head = json.dumps({'materials': NAMES, 'meshes': meshes, **extra}, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)
-    MODELS.mkdir(parents=True, exist_ok=True)
-    path = MODELS / f'{name}.bin'
+    path = maps.MODELS / f'{name}.bin'
     path.write_bytes(struct.pack('<4sI', b'DOCK', len(head)) + head + b''.join(blobs))
     print(f'{name}: {total} triangles, {len(meshes)} meshes, {path.stat().st_size / 1e6:.1f} MB')
 
 
-for n in sys.argv[sys.argv.index('--') + 1:]:
-    export(n)
+if __name__ == '__main__':
+    for n in sys.argv[sys.argv.index('--') + 1:]:
+        export(n)
