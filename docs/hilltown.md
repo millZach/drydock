@@ -5,8 +5,8 @@ stairs and narrow alleys, with a bell tower on top. It should play differently f
 where the dock has two flat lanes. The quality bar is the dock's: realistic, AAA, no stylised look.
 
 Grey first, then one finished corner, then everything. Zach was to approve the corner, but said on the evening of 2026-12-19:
-"Please finish the second map fully." So nobody waits for that any more. Zach has not seen the town yet: the look, the two
-map buttons and the sound are still Zach's to judge.
+"Please finish the second map fully." So nobody waited for that. The town is finished and open since 2026-12-20: matches are
+played on it. Zach had not seen it by then: the look, the two map buttons and the sound are still Zach's to judge.
 
 The two halves are mirror images in shape and must not be in looks, so people can tell where they are and say it.
 

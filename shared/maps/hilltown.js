@@ -173,7 +173,7 @@ const start = (sx) => [
 ].map(([x, y, z, turn]) => ({ x: x * sx, y, z, yaw: sx * turn * Math.PI }));
 
 export default {
-  id: 'hilltown', name: 'Hill Town', open: false, solids, ways,
+  id: 'hilltown', name: 'Hill Town', open: true, solids, ways,
   spawns: [start(1), start(-1)],
   grid: { x: 30.5, z: 24.5, top: 22 },
   /** In a street, a yard or a square: not on a stair, a roof or in a house, and not in the middle, where everybody looks. */

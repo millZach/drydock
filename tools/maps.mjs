@@ -32,16 +32,18 @@ async function person(name, query = '') {
   } });
   return Object.assign(p, { arrive });
 }
-const have = (p) => get(p, () => drydock.have().join(' ')), drawn = (p, id) => until(p, (id) => drydock.game.mode === 'match' && drydock.game.world.map.id === id && drydock.view.on && drydock.view.place.map.id === id, id);
+// the maps load one after the other and the yard is the last: whoever waits for it waits for all the open ones
+const have = (p) => get(p, () => drydock.have()), drawn = (p, id) => until(p, (id) => drydock.game.mode === 'match' && drydock.game.world.map.id === id && drydock.view.on && drydock.view.place.map.id === id, id, 60000);
+const open = Object.values(MAPS).filter((m) => m.open !== false).map((m) => m.name), others = open.slice(1);      // the button goes through them in this order
 const label = (p, id) => get(p, (id) => document.getElementById(id).textContent, id), text = (p, id, like) => until(p, ([id, like]) => new RegExp(like).test(document.getElementById(id).textContent), [id, like]);
 
 try {
   const [a, b] = [await person('Rook', '&map=yard'), await person('Kestrel')];
-  check(await have(a) === 'yard' && await have(b) === 'dock', 'one has only the yard, the other only the dock');
+  const [ha, hb] = [await have(a), await have(b)]; check(ha.join() === 'yard' && hb.includes('dock') && !hb.includes('yard'), `one has only the yard, the other everything else (${hb.join(', ')})`);
   for (const p of [a, b]) await p.click('#find');
   for (const p of [a, b]) await text(p, 'counts', '2 waiting'); check(await get(a, () => drydock.place) === 'queue', 'so they are not sent to each other');
   b.arrive(); for (const p of [a, b]) await drawn(p, 'yard');
-  check(await have(b) === 'dock yard', 'as soon as the yard has arrived they play there, both with it on the screen');
+  check((await have(b)).includes('yard'), 'as soon as the yard has arrived they play there, both with it on the screen');
 
   for (const p of [a, b]) await until(p, () => drydock.game.live && !drydock.game.frozen());
   const [near, far] = await duel(a); await Promise.all([walkTo(a, near.x, near.z, near.y), walkTo(b, far.x, far.z, far.y)]); await shot(a, '50-yard-match');
@@ -53,7 +55,7 @@ try {
 
   // ---- practice where you say
   await shot(b, '51-home'); check(/Dry Dock/i.test(await label(b, 'range-map')), `practice offers a map: ${await label(b, 'range-map')}`);
-  await b.click('#range-map'); check(/Test Yard/.test(await label(b, 'range-map')), 'one click further: the yard'); await b.click('#range');
+  for (const name of others) { await b.click('#range-map'); check((await label(b, 'range-map')).endsWith(name), `one click further: ${name}`); } await b.click('#range');
   await until(b, () => drydock.game.mode === 'practice' && drydock.game.live && drydock.view.on && drydock.view.place.map.id === 'yard'); await shot(b, '52-yard-practice'); check(true, 'practice is there');
   await get(b, () => document.exitPointerLock()); await until(b, () => drydock.screen === 'pause'); await b.click('#leave');
 
@@ -66,9 +68,9 @@ try {
 
   // ---- with a controller, and a map that is still on its way
   const d = await person('Merlin'), { tap } = await pad(d), behind = () => get(d, () => drydock.view.place?.map.id); await get(d, () => document.getElementById('range').focus());
-  await tap(13, () => document.activeElement.id === 'range-map'); await tap(0, () => /Test Yard/.test(document.activeElement.textContent));
-  check(await behind() === 'dock', 'a map chosen before it has arrived: the menu still stands in front of the dock'); d.arrive();
-  await until(d, () => drydock.view.on && drydock.view.place?.map.id === 'yard'); check(await get(d, () => drydock.screen) === 'home', 'and in front of the yard as soon as that is here');
+  await tap(13, () => document.activeElement.id === 'range-map'); for (const name of others) await tap(0, (name) => document.activeElement.textContent.endsWith(name), name);
+  const now = await behind(); check(now !== 'yard' && (await have(d)).includes(now), `a map chosen before it has arrived: the menu still stands in front of one that is here (${now})`); d.arrive();
+  await until(d, () => drydock.view.on && drydock.view.place?.map.id === 'yard', null, 60000); check(await get(d, () => drydock.screen) === 'home', 'and in front of the yard as soon as that is here');
   await tap(12, () => document.activeElement.id === 'range'); await tap(0, () => drydock.screen === null && drydock.game.mode === 'practice'); check(await behind() === 'yard', 'practice starts there, all with the controller');
 } catch (e) { problems.push(`stopped: ${e.stack}`); }
 await done();
