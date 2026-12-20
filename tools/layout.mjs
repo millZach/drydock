@@ -55,11 +55,12 @@ export function perches(w) {
 
 /** Could a good player get up here? Two shots at the ground in one jump lift somebody 6.5 m. */
 const reachable = (w, p) => w.nav.nodes.some((n) => p.y - n.y < 6.6 && Math.hypot(n.x - p.x, n.z - p.z) < 9);
-const onWay = (w, p, far = 1.05) => { const n = w.nav.near(p); return n && Math.hypot(n.x - p.x, n.z - p.z) < far && Math.abs(n.y - p.y) < 0.75; };
+const onWay = (w, p, up = 0.75) => { const n = w.nav.near(p); return n && Math.hypot(n.x - p.x, n.z - p.z) < 1.05 && Math.abs(n.y - p.y) < up; };
 /** Places to stand that are not on the bots' map, and whether anybody who gets there gets away again by walking and jumping. */
 export function oddPlaces(w) {
   const odd = [], traps = [];
   for (const at of perches(w)) {
+    if (onWay(w, at, 0.3)) continue;
     const p = newPlayer(at); for (let i = 0; i < 40; i++) stepPlayer(p, { s: i, b: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, w);
     if (onWay(w, p) || !reachable(w, p)) continue; let out = false;
     for (let k = 0; k < 16 && !out; k++) { const q = { ...p }; for (let i = 0; i < 150 && !out; i++) { stepPlayer(q, { s: i, b: BTN.SPRINT | (i % 50 < 2 ? BTN.JUMP : 0), mx: 0, mz: 1, yaw: k * Math.PI / 8, pitch: 0 }, w); out = !!q.ground && onWay(w, q); } }

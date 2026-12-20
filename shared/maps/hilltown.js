@@ -96,7 +96,8 @@ mirror(() => {
 
 // ---- garden walls, too high to look over
 mirror(() => {
-  wall(true, 25, -12, -6, 9, 12.6, [door(-9, 1.4)]); wall(true, 25, -20, -14, 12, 14.4, [[-17, 2, 0, 2.4]]); wall(false, -14, 25, 28, 12, 14.4);
+  wall(true, 25, -12, -6, 9, 12.6, [door(-9, 1.4)]); wall(true, 25, -20, -12, 12, 14.4, [[-17, 2, 0, 2.4]]); wall(true, 25, -1, 0.2, 6, 8.4); wall(false, -14, 25, 28, 12, 14.4);
+  wall(true, 28, -14, -11, 9, 14.4); wall(false, -6, 28, 31, 9, 11.4);
 });
 
 // ---- the boathouse on the quay: in from the square, out to the alley behind it or to the water
@@ -125,8 +126,8 @@ block(-2.5, 2.5, -18, -13, 14.9, BELFRY, 'plaster');
 mirror(() => {
   block(1.5, 2.5, -18, -13, 12, 14.9, 'plaster');
   for (const z of [-18, -13.45]) block(2.05, 2.5, z, z + 0.45, BELFRY, 22.7, 'plaster');
-  house(2.5, 8, -18, -13, 12, LEDGE); ramp(8, 2.5, -16.5, -14.5, LEDGE, BELFRY, 'steps');
-  ramp(15.5, 8, -18, -16, 12, LEDGE, 'steps');
+  house(2.5, 8, -18, -13, 12, LEDGE); ramp(7, 2.5, -16.5, -14.5, LEDGE, BELFRY, 'steps');
+  ramp(12, 4.5, -20, -18, 12, LEDGE, 'steps'); block(2.5, 4.5, -20, -18, 12, LEDGE, 'stone');
 });
 kerb(-2.05, 2.05, -13.15, -13, BELFRY);
 {
@@ -143,13 +144,13 @@ block(-7, 7, -25, -24, 12, 24, 'church');
 box(0, 0, 22, 2.2, 0.9, 2.2, 'stone', Math.PI / 4);
 mirror(() => {
   boat(8.5, 0, 20.5, 0.5); box(12.8, 0, 15.2, 1.3, 1.15, 1.3, 'crate', 0.2); block(12, 14, 23, 25, 0, 2.1, 'crate');
-  box(23.4, 0, 17.4, 1.2, 1.15, 1.2, 'crate'); block(26, 27.6, 0.4, 2.2, 6, 8.4, 'plaster');
+  box(23.4, 0, 17.4, 1.2, 1.15, 1.2, 'crate'); block(27, 28.6, 0.4, 2.2, 6, 8.4, 'plaster');
   box(11, 3, 12.6, 2.4, 0.8, 0.9, 'planter'); box(22.5, 3, 10.6, 1.6, 1, 0.7, 'planter');
   box(7.5, 6, 3, 3.2, 1.1, 1.2, 'stall'); box(12.2, 6, 4.6, 1.2, 1.15, 1.2, 'crate');
   box(12, 6, 10, 0.8, 1.5, 0.8, 'plaster'); wall(true, 21, 12, 14.4, 6, 8.1);
   box(5.4, 9, -1.4, 0.8, 1.5, 0.8, 'plaster'); box(10.5, 12, -10, 0.8, 1.5, 0.8, 'plaster'); wall(true, 21, 3.5, 8, 9, 11.1);
   box(7.5, 9, -6, 2.2, 0.8, 1.2, 'planter');
-  box(6.5, 12, -21, 1.5, 0.8, 1.5, 'planter'); block(26.5, 27.7, -20.6, -18.2, 12, 14.3, 'plaster');
+  box(6.5, 12, -21, 1.5, 0.8, 1.5, 'planter'); block(26.6, 27.8, -18.6, -15.6, 12, 14.3, 'plaster');
 });
 
 // ---- the edges. Nobody gets past them at any height: the unseen part stands a finger's breadth behind the wall below it
@@ -160,7 +161,7 @@ mirror(() => block(31.01, 32, -26, 25, 13, 45, 'bound'));
 const LEVELS = [0, 3, 6, 9, 12];
 /** Where a match starts, per side: at the edge of town beside a stair, one on every terrace. yaw 0 looks along -z, up the hill. */
 const start = (sx) => [
-  [29.5, 0, 14.5], [26.5, 3, 5.5], [29.5, 6, -4.5], [26.5, 9, -12.5], [29.5, 12, -21.5],
+  [29.5, 0, 14.5], [26.5, 3, 5.5], [29.5, 6, -4.5], [26.5, 9, -12.5], [29.5, 12, -23.5],
 ].map(([x, y, z]) => ({ x: x * sx, y, z, yaw: sx * Math.PI / 2 }));
 
 export default {
