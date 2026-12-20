@@ -16,7 +16,7 @@ export const U = {
   whoSpan: { value: new THREE.Vector3(1, 1, 1) }, time: { value: 0 },
   aoMap: { value: null }, aoSize: { value: new THREE.Vector2(1, 1) }, nearFar: { value: new THREE.Vector2(0.05, 1000) },
   skyMap: { value: null }, skyInfo: { value: new THREE.Vector3(0, 1, 1) }, skyPower: { value: 1 }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-  sunDir: { value: SUN }, sunColor: { value: new THREE.Color() },
+  sunDir: { value: SUN }, discDir: { value: new THREE.Vector3() }, sunColor: { value: new THREE.Color() },
 };
 
 export const LIGHT_GLSL = /* glsl */`
@@ -200,8 +200,10 @@ export class Daylight {
   }
 
   /** The sun, the air and the light in between, of one map (lookOf in place.js, and openLight or readLight). */
-  set({ light: { sun, power, color, sky, skyMax, ground = [0.34, 0.32, 0.29] }, air }, { vol, min, size, step }) {
+  set({ light: { sun, power, color, sky, skyMax, ground = [0.34, 0.32, 0.29], disc }, air }, { vol, min, size, step }) {
     SUN.set(...sun).normalize(); this.sun.position.copy(SUN); this.sun.color.fromArray(color); this.sun.intensity = power; U.sunColor.value.fromArray(color).multiplyScalar(power);
+    // what is seen of it stands where the photograph has it, which may be lower than where the light comes from
+    const up = disc === undefined ? Math.asin(SUN.y) : disc * Math.PI / 180, out = Math.cos(up) / Math.hypot(SUN.x, SUN.z); U.discDir.value.set(SUN.x * out, Math.sin(up), SUN.z * out);
     U.skyInfo.value.set(air.turn, air.rows, skyMax); U.skyPower.value = sky; U.horizon.value.fromArray(air.horizon); U.ground.value.fromArray(ground);
     [U.volR.value, U.volG.value, U.volB.value, U.volS.value] = this.vol = vol; U.volMin.value.fromArray(min); U.volSize.value.fromArray(size); U.volStep.value = step;
   }
@@ -231,7 +233,7 @@ export class Daylight {
     return new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, uniforms: U,
       vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }',
-      fragmentShader: `#include <common>\n${LIGHT_GLSL} varying vec3 vD; void main() { vec3 d = normalize(vD); gl_FragColor = vec4(${color}, 1.0); }`,
+      fragmentShader: `#include <common>\n${LIGHT_GLSL} uniform vec3 discDir; varying vec3 vD; void main() { vec3 d = normalize(vD); gl_FragColor = vec4(${color}, 1.0); }`,
     });
   }
 

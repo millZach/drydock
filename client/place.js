@@ -13,6 +13,7 @@ import { Scans } from './surface.js';
 import { unpack } from './unpack.js';
 
 const TOLD = import.meta.glob('./maps/*.json', { eager: true, import: 'default' }), told = (name) => TOLD[`./maps/${name}.json`];
+const files = new Map();          // path -> what came, for all maps together: some scans and sounds belong to more than one
 const box = ([a, b]) => new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b));
 
 /** What a map looks like, from its file. Whatever that leaves out comes from the solids, and without a file the light is the dock's. */
@@ -30,18 +31,18 @@ export class Place {
   /** full: the player wants the scans at full size. there() is called once everything is loaded. */
   constructor(map, full, there = () => {}) {
     const look = this.look = lookOf(map);
-    Object.assign(this, { map, full, there, group: new THREE.Group(), solid: [], files: new Map(), scans: new Scans(look, full), ready: false, hurry: false, part: 0 });
+    Object.assign(this, { map, full, there, group: new THREE.Group(), solid: [], scans: new Scans(look, full), ready: false, hurry: false, part: 0 });
     this.meshes = new Array(look.models.length);
   }
 
   /** A file, from the network the first time and from memory after that. */
   file(path) {
-    let f = this.files.get(path); if (f) return f;
+    let f = files.get(path); if (f) return f;
     f = fetch(`${FILES}${path}`).then((r) => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.blob(); });
-    this.files.set(path, f); f.catch(() => this.files.delete(path));
+    files.set(path, f); f.catch(() => files.delete(path));
     return f;
   }
-  async bytes(path, rest) { const b = await (await this.file(path)).arrayBuffer(); this.files.delete(path); return unpack(b, rest); }
+  async bytes(path, rest) { const b = await (await this.file(path)).arrayBuffer(); files.delete(path); return unpack(b, rest); }
 
   /**
    * Everything that can be done without the graphics card. With `rest` it is background work: two files at a time, and

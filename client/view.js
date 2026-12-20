@@ -17,7 +17,7 @@ export const QUALITY = {
   low: { textures: 1024, shadow: 4096, samples: 2, ao: false, scale: 0.65 },
 };
 const MAX_PIXELS = 3840 * 2160, SHOWS = 3;        // layer 3: whatever casts a moving shadow
-const KIND = { steel: 'metal', container: 'metal', crane: 'metal', bell: 'metal', crate: 'wood', timber: 'wood', boat: 'wood', stall: 'wood' };
+const KIND = { steel: 'metal', container: 'metal', crane: 'metal', bell: 'metal', crate: 'wood', timber: 'wood', boat: 'wood', stall: 'wood', trunk: 'wood' };
 
 export class View {
   constructor(canvas, quality = 'high', rifle = 'a') {
@@ -44,7 +44,7 @@ export class View {
     const r = this.renderer, scene = this.scene, kit = [loadAtlas(r), loadModel('soldier').then((m) => { this.soldier = m; }), this.rifle.load(this.carry)]; let done = 0;
     const bar = setInterval(() => onStep((place.part * 4 + done / kit.length) / 5), 100); for (const p of kit) p.then(() => done++, () => {});
     try { loadNoise(); await Promise.all([...kit, place.show(this)]); } finally { clearInterval(bar); }
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, sunDir))'));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, discDir))'));
     dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
     this.fx = new Effects(scene, maps.noise3); this.worn = gearMaterial({ contact: true });
     await this.settle(place);

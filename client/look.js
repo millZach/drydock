@@ -22,7 +22,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, innerWidt
 const day = new Daylight(r), frame = new Frame(r);
 frame.size(innerWidth, innerHeight);
 scene.add(day.sun);
-const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, sunDir))'));
+const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, discDir))'));
 dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
 const mat = surfaceMaterial(), marks = surfaceMaterial({ decal: true }), leaf = surfaceMaterial({ thin: true });
 const worn = gearMaterial(), wornMarks = gearMaterial({ decal: true });
