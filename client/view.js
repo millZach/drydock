@@ -17,7 +17,7 @@ export const QUALITY = {
   low: { textures: 1024, shadow: 4096, samples: 2, ao: false, scale: 0.65 },
 };
 const MAX_PIXELS = 3840 * 2160, SHOWS = 3;        // layer 3: whatever casts a moving shadow
-const KIND = { steel: 'metal', container: 'metal', crane: 'metal', bell: 'metal', crate: 'wood', timber: 'wood', boat: 'wood', stall: 'wood' };
+const KIND = { steel: 'metal', container: 'metal', crane: 'metal', bell: 'metal', crate: 'wood', timber: 'wood', boat: 'wood', stall: 'wood', trunk: 'wood' };
 
 export class View {
   constructor(canvas, quality = 'high', rifle = 'a') {
