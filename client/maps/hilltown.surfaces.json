@@ -1,13 +1,13 @@
 {
  "_about": "Written by art/pack.py",
  "sets": {
-  "patterned_clay_plaster": {
+  "clay_plaster": {
    "mean": [
-    0.3598,
-    0.2703,
-    0.2058
+    0.1688,
+    0.0984,
+    0.045
    ],
-   "rough": 0.771
+   "rough": 0.923
   },
   "plastered_stone_wall": {
    "mean": [
@@ -25,13 +25,13 @@
    ],
    "rough": 0.52
   },
-  "rough_plaster_brick_04": {
+  "white_plaster_02": {
    "mean": [
-    0.1543,
-    0.1256,
-    0.0901
+    0.2177,
+    0.1976,
+    0.1602
    ],
-   "rough": 0.878
+   "rough": 0.907
   },
   "rock_boulder_dry": {
    "mean": [
@@ -94,9 +94,9 @@
   "turn": -0.26208,
   "rows": 0.50390625,
   "horizon": [
-   2.1248,
-   1.7278,
-   1.1503
+   1.2064,
+   1.0063,
+   0.8374
   ]
  }
 }

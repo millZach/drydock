@@ -34,10 +34,13 @@ def one(name):
     nor = np.asarray(Image.open(src / 'nor.jpg').convert('RGB'), np.uint8)
     # the scan's own small shadows go into its colour: the game has no room for a separate map
     col = np.asarray(diff, np.float32) * (0.35 + 0.65 * arm[:, :, :1] / 255) ** (1 / 2.2)
+    n = 2 ** round(math.log2(len(col)))                                    # some scans are a few rows too tall
     for kind, px, how in (('c', col.round(), {'quality': 68}), ('n', np.dstack([nor[:, :, 0], nor[:, :, 1], arm[:, :, 1]]), {'quality': 72, 'subsampling': '4:4:4'})):
         if (OUT / f'{name}-{kind}.1k.avif').exists():
             continue
         im = Image.fromarray(px.astype(np.uint8))
+        if im.size != (n, n):
+            im = im.resize((n, n), Image.LANCZOS)
         im.save(OUT / f'{name}-{kind}.avif', speed=5, **how); im.reduce(2).save(OUT / f'{name}-{kind}.1k.avif', speed=5, **how)
     mean = linear(col).reshape(-1, 3).mean(0)
     return name, {'mean': [round(float(v), 4) for v in mean], 'rough': round(float(arm[:, :, 1].mean() / 255), 3)}
@@ -54,6 +57,7 @@ def lifted(im, at, want):
 def sky():
     L = TABLE['light']
     im = cv2.imread(str(maps.sky(MAP)), cv2.IMREAD_UNCHANGED)[:, :, ::-1]
+    im = im * np.array(L.get('tone', (1, 1, 1)), im.dtype)                 # a photographed sky can lean toward green
     h, w = im.shape[:2]
     y, x = np.unravel_index(im.sum(2).argmax(), (h, w))
     sx, sy, sz = L['sun']

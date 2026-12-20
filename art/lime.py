@@ -1,19 +1,19 @@
 """Lime plaster over masonry. Plain solids go in; one soft, uneven mass comes out, the way a hundred coats of whitewash leave a house:
 corners rounded by hand, walls that swell a little, a curve where a wall meets the ground. Runs inside Blender.
 
-Solids are written into a grid of 2.5 cm cells, the grid is blurred, and the surface is taken where it is half full. Flat faces stay
+Solids are written into a grid of cells half a voxel wide, the grid is blurred, and the surface is taken where it is half full. Flat faces stay
 exactly where the solids put them; only edges and corners move. Every point also learns how dirty it is from what is around it.
 Coordinates are the game's: y up, metres.
 """
 import math
 
+import bmesh
 import bpy
 import numpy as np
 import openvdb
 
 from export import refine
 
-CELL, VOXEL = 0.025, 0.05
 PAD = 0.4
 
 
@@ -36,8 +36,9 @@ def noise(p, size, seed=0):
     return out * 1.5
 
 
-def blur(a, metres):
-    s = metres / VOXEL; r = max(1, math.ceil(s * 2.6)); k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2); k /= k.sum()
+def blur(a, s):
+    """s: in voxels."""
+    r = max(1, math.ceil(s * 2.6)); k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2); k /= k.sum()
     for ax in range(3):
         b = np.moveaxis(np.pad(a, [(r, r) if i == ax else (0, 0) for i in range(3)], mode='edge'), ax, 0); n = a.shape[ax]
         a = np.moveaxis(sum(b[j:j + n] * np.float32(w) for j, w in enumerate(k)), 0, ax)
@@ -45,11 +46,11 @@ def blur(a, metres):
 
 
 class Lime:
-    def __init__(self, name, lo, hi, seed=0, soft=(0.03, 0.06), swell=0.012):
+    def __init__(self, name, lo, hi, seed=0, soft=(0.03, 0.06), swell=0.012, voxel=0.05):
         """lo, hi: the corner points everything lies between. soft: how round edges are, at least and at most. swell: how far walls wander."""
-        self.name, self.seed, self.soft, self.swell = name, seed, soft, swell
-        self.lo = np.floor((np.array(lo) - PAD) / VOXEL) * VOXEL
-        self.n = np.ceil((np.array(hi) + PAD - self.lo) / VOXEL).astype(int)
+        self.name, self.seed, self.soft, self.swell, self.voxel = name, seed, soft, swell, voxel
+        self.lo = np.floor((np.array(lo) - PAD) / voxel) * voxel
+        self.n = np.ceil((np.array(hi) + PAD - self.lo) / voxel).astype(int)
         self.id = np.zeros(self.n * 2, np.uint8)
         self.kinds = [('', 0.0, 0.0)]
 
@@ -61,7 +62,7 @@ class Lime:
         return self.kinds.index(key)
 
     def _cells(self, a, b):
-        i, j = (np.round((np.array(p) - self.lo) / CELL).astype(int) for p in (np.minimum(a, b), np.maximum(a, b)))
+        i, j = (np.round((np.array(p) - self.lo) / self.voxel * 2).astype(int) for p in (np.minimum(a, b), np.maximum(a, b)))
         return tuple(slice(*np.clip((p, q), 0, n)) for p, q, n in zip(i, j, self.id.shape))
 
     def box(self, a, b, mat, **how):
@@ -69,7 +70,7 @@ class Lime:
 
     def shape(self, a, b, test, mat=None, **how):
         """Any shape inside the box a-b: test(x, y, z) says which points are in it. Without mat it is cut away."""
-        at = self._cells(a, b); x, y, z = np.ix_(*[self.lo[i] + (np.arange(s.start, s.stop) + 0.5) * CELL for i, s in enumerate(at)])
+        at = self._cells(a, b); x, y, z = np.ix_(*[self.lo[i] + (np.arange(s.start, s.stop) + 0.5) * self.voxel / 2 for i, s in enumerate(at)])
         self.id[at] = np.where(test(x, y, z), self.kind(mat, **how) if mat else 0, self.id[at])
 
     def cut(self, a, b):
@@ -77,7 +78,7 @@ class Lime:
 
     def at(self, field, p):
         """Field between voxel centres, trilinear."""
-        q = np.clip((p - self.lo) / VOXEL - 0.5, 0, self.n - 1.001); i = q.astype(int); t = q - i; out = 0.0
+        q = np.clip((p - self.lo) / self.voxel - 0.5, 0, self.n - 1.001); i = q.astype(int); t = q - i; out = 0.0
         for a in (0, 1):
             for b in (0, 1):
                 for c in (0, 1):
@@ -85,12 +86,13 @@ class Lime:
                     out = out + field[i[:, 0] + a, i[:, 1] + b, i[:, 2] + c] * w
         return out
 
-    def slope(self, field, p, e=VOXEL * 0.8):
+    def slope(self, field, p):
+        e = self.voxel * 0.8
         d = np.stack([self.at(field, p + v) - self.at(field, p - v) for v in np.eye(3) * e], 1)
         return -d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
 
     def which(self, p):
-        i = np.clip(((p - self.lo) / CELL).astype(int), 0, np.array(self.id.shape) - 1)
+        i = np.clip(((p - self.lo) / self.voxel * 2).astype(int), 0, np.array(self.id.shape) - 1)
         return self.id[i[:, 0], i[:, 1], i[:, 2]]
 
     def drop(self, p, reach, step, down=True):
@@ -100,16 +102,16 @@ class Lime:
             out[self.which(p + (0, -d if down else d, 0)) > 0] = d
         return out
 
-    def build(self, keep=None, finest=0.34, adaptivity=0.12, pick=None):
-        """keep(p, n): which faces to keep, by middle and normal. pick(p, n, mats): change the material of faces."""
-        solid = (self.id > 0).reshape(self.n[0], 2, self.n[1], 2, self.n[2], 2).mean((1, 3, 5), dtype=np.float32)
-        tight, wide, far = blur(solid, self.soft[0]), blur(solid, self.soft[1]), blur(solid, 0.16)
+    def build(self, within=None, finest=0.34, adaptivity=0.12, pick=None):
+        """within: the box to cut the surface off at, exactly, so that neighbours fit together. pick(p, n, mats): change the material of faces."""
+        VOXEL = self.voxel; solid = (self.id > 0).reshape(self.n[0], 2, self.n[1], 2, self.n[2], 2).mean((1, 3, 5), dtype=np.float32)
+        tight, wide, far = (blur(solid, s / VOXEL) for s in (*self.soft, 0.16))
         mid = [self.lo[i] + (np.arange(0, self.n[i], 8) + 0.5) * VOXEL for i in range(3)]             # softness changes slowly: work it out coarsely
         grid = np.stack(np.meshgrid(*mid, indexing='ij'), -1).reshape(-1, 3)
         mix = np.clip(noise(grid, 1.7, self.seed + 1) * 0.8 + 0.5, 0, 1).reshape([len(m) for m in mid])
         for ax in range(3):
             mix = np.repeat(mix, 8, ax).take(range(self.n[ax]), ax)
-        f = tight + (wide - tight) * blur(mix.astype(np.float32), 0.15)
+        f = tight + (wide - tight) * blur(mix.astype(np.float32), 0.15 / VOXEL)
         vdb = openvdb.FloatGrid(1.0); vdb.copyFromArray(1 - f)
         vdb.transform = openvdb.createLinearTransform(voxelSize=VOXEL)
         pts, tris, quads = vdb.convertToPolygons(isovalue=0.5, adaptivity=adaptivity)
@@ -119,15 +121,23 @@ class Lime:
         c, n = self._faces(pts, faces)
         side = (n * self.slope(f, c)).sum(1)                                # the mesher winds one way for everything: find out which
         flip = np.median(side) < 0
-        ok = np.ones(len(faces), bool) if keep is None else keep(c, n * (-1 if flip else 1))
+        ok = np.ones(len(faces), bool)
+        if within:                                                         # what could reach into the box; then the cut itself
+            lo, hi = np.array(within); big = np.array([np.ptp(pts[q], 0).max() for q in faces])[:, None]; ok = ((c > lo - big) & (c < hi + big)).all(1)
         me.from_pydata(pts.tolist(), [], [q[::-1] if flip else q for q, k in zip(faces, ok) if k])
+        if within:
+            bm = bmesh.new(); bm.from_mesh(me)
+            for i in range(3):
+                for s, at in ((-1, lo), (1, hi)):
+                    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=[at[j] if j == i else 0 for j in range(3)], plane_no=[s * (j == i) for j in range(3)], clear_outer=True)
+            bm.to_mesh(me); bm.free()
         refine(me, finest)
         co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
         for _ in range(3):                                                 # back onto the surface after splitting
-            g = np.stack([self.at(f, co + v) - self.at(f, co - v) for v in np.eye(3) * 0.03], 1) / 0.06; s = np.maximum((g * g).sum(1), 1.0)
-            co = co - g * np.clip((self.at(f, co) - 0.5) / s, -0.02, 0.02)[:, None]
+            g = np.stack([self.at(f, co + v) - self.at(f, co - v) for v in np.eye(3) * VOXEL * 0.6], 1) / (VOXEL * 1.2); s = np.maximum((g * g).sum(1), 1.0)
+            co = co - g * np.clip((self.at(f, co) - 0.5) / s, -0.4 * VOXEL, 0.4 * VOXEL)[:, None]
         n = self.slope(f, co)
-        ids = np.maximum(self.which(co - n * 0.03), self.which(co - n * 0.06))
+        ids = np.maximum(self.which(co - n * VOXEL * 0.6), self.which(co - n * VOXEL * 1.2))
         sink = np.array([k[2] for k in self.kinds])[ids]; own = np.array([k[1] for k in self.kinds])[ids]
         def wander(p):
             return (noise(p, 2.6, self.seed) * 0.55 + noise(p, 0.9, self.seed + 2) * 0.35 + noise(p, 0.38, self.seed + 3) * 0.14) * self.swell

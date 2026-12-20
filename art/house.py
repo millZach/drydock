@@ -4,7 +4,7 @@ import math
 
 from kit import V
 
-DEEP = 0.22                                                                # how far windows and doors sit back in the wall
+DEEP = 0.2                                                                # how far windows and doors sit back in the wall
 
 
 def planks(k, x0, x1, y0, y1, z0, z1, mat, count, gap=0.003, bevel=0.005):
@@ -26,13 +26,14 @@ def shutter(k, w, h, mat, t=0.034):
     for y in rails:
         k.box((s, y, 0.002), (w - s, y + 0.07, t - 0.002), mat, 0.004)
     for lo, hi in ((0.07, rails[1]), (rails[1] + 0.07, rails[2])):
-        n = round((hi - lo) / 0.042); p = (hi - lo) / n
+        n = round((hi - lo) / 0.042); p = (hi - lo) / n; k.grain = (1, 0, 0)
         for i in range(n):
-            y = lo + (i + 0.5) * p; tilt = 0.62 + k.rng.uniform(-0.03, 0.03) + (0.35 if k.rng.random() < 0.03 else 0)
-            dy, dz = math.sin(tilt) * 0.024, math.cos(tilt) * 0.024
+            y = lo + (i + 0.5) * p; tilt = 0.98 + k.rng.uniform(-0.03, 0.03) + (0.35 if k.rng.random() < 0.03 else 0)
+            dy, dz = math.sin(tilt) * 0.029, math.cos(tilt) * 0.029
             e = 0.0035
             k.piece([(x, y + a * dy + b * e * math.cos(tilt), t / 2 - a * dz + b * e * math.sin(tilt)) for x in (s - 0.004, w - s + 0.004) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
                     [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat, 0.35, smooth=False)
+        k.grain = None
     for y in (0.16, h - 0.2):                                              # strap hinges
         k.box((-0.012, y, t), (w * 0.42, y + 0.028, t + 0.004), 'iron', 0.0015)
         k.cyl((0, y - 0.015, t), (0, y + 0.043, t), 0.008, 'iron', seg=8)
@@ -68,7 +69,7 @@ def window(k, w, h, mat='paint_blue', leaf='open', sill=True, deep=DEEP):
                     with (k.mirror('x') if s > 0 else k.at()):
                         shutter(k, lw, h - 0.02, mat)
             else:
-                with k.at(s * (w / 2 + 0.01), 0.01, 0.012, ry=s * turn):
+                with k.at(s * (w / 2 + 0.01), 0.01, 0.035, ry=s * turn):
                     with (k.mirror('x') if s > 0 else k.at()):
                         with k.at(0, 0, 0):
                             shutter(k, lw, h - 0.02, mat)
@@ -120,7 +121,7 @@ def railing(k, a, b, h=0.95, gap=0.115):
         k.lathe(p + up * h, up, [(0.012, 0), (0.02, 0.012), (0.022, 0.026), (0.014, 0.042), (0, 0.048)], 'iron', 10, caps=False)
 
 
-def lantern(k, reach=0.42):
+def lantern(k, reach=0.24):
     """Six-sided iron lantern hung from a scrolled arm. The flame is behind milky glass."""
     k.grime = 0.4
     k.box((-0.035, -0.16, 0), (0.035, 0.2, 0.012), 'iron', 0.004)

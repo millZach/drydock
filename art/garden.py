@@ -18,7 +18,7 @@ class Green:
     def __init__(self, name, seed=0):
         self.name, self.r, self.rows = name, np.random.default_rng(seed), []
 
-    def leaves(self, p, along, face, size, wide, mat, body=None, fold=0.28, grime=0.2):
+    def leaves(self, p, along, face, size, wide, mat, body=None, fold=0.42, grime=0.2):
         """One leaf per row: its stem at p, its tip toward `along`, its upper side toward `face`. body: which way the bush as a whole faces there."""
         n = len(p)
         if not n:
@@ -47,7 +47,7 @@ class Green:
         return ob
 
 
-def bush(g, blobs, count, size=(0.04, 0.075), flower=0.6, mats=('bract', 'bract_pale', 'leaf', 'leaf_dry'), behind=None, droop=0.35, wide=0.95):
+def bush(g, blobs, count, size=(0.03, 0.054), flower=0.52, mats=('bract', 'bract_pale', 'leaf', 'leaf_dry'), behind=None, droop=0.35, wide=0.72):
     """Leaves over a heap of blobs (x, y, z, rx, ry, rz). flower: how much of the outside is in bloom. behind(p): where leaves may not be."""
     r = g.r; b = np.array(blobs, float); area = (b[:, 3] * b[:, 4] + b[:, 4] * b[:, 5] + b[:, 3] * b[:, 5]); pick = r.choice(len(b), int(count * 1.9), p=area / area.sum())
     d = unit(r.normal(size=(len(pick), 3))); d[:, 1] += 0.15; d = unit(d); c, rad = b[pick, :3], b[pick, 3:]
@@ -99,5 +99,5 @@ def pot(k, r=0.2, h=0.36, kind='rim', mat='clay'):
         'belly': [(0, 0), (r * 0.5, 0), (r * 0.54, 0.015), (r * 0.82, h * 0.22), (r * 1.0, h * 0.5), (r * 0.96, h * 0.7), (r * 0.72, h * 0.88), (r * 0.7, h * 0.92), (r * 0.82, h * 0.97), (r * 0.8, h), (r * 0.66, h), (r * 0.6, h * 0.93), (0, h * 0.9)],
     }[kind]
     k.lathe((0, 0, 0), (0, 1, 0), prof[:-2] + [prof[-2]], mat, 26, caps=False)
-    k.grime = 0.9; k.lathe((0, prof[-1][1], 0), (0, 1, 0), [(prof[-2][0] * 1.01, 0), (0.0, 0.012)], 'wood_dark', 18, caps=False)
+    k.grime = 0.9; k.lathe((0, prof[-1][1], 0), (0, 1, 0), [(prof[-2][0] * 1.01, 0), (0.0, 0.012)], 'flag_dark', 18, caps=False)
     return prof[-1][1]

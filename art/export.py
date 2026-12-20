@@ -158,9 +158,12 @@ def person(dress, raw, binds, bodies, count, reach):
     return (*a, tri), b8
 
 
-def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None):
+def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, step=None):
+    """step: round to this many metres, the same for all pieces of a thing, so that no light shows between them."""
     lo, hi = co.min(0), co.max(0)
     size = np.maximum(hi - lo, 1e-4)
+    if step:
+        lo, size = np.floor(lo / step) * step, np.full(3, 65535 * step)
     kinds = [('p', '<u2', 3), ('m', 'u1'), ('a', 'u1'), ('n', '<i2', 2), ('c', 'u1', 4)] + ([('t', '<u2', 2)] if uv is not None else []) + ([('b', 'u1', 8)] if bones is not None else [])
     v = np.zeros(len(co), dtype=kinds)
     if bones is not None:
@@ -189,7 +192,8 @@ def export(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     module, _, part = name.partition(':')
     mod = importlib.import_module(module); build = getattr(mod, f'build_{part}' if part else 'build'); name = part or module
-    if hasattr(mod, 'MAP'):
+    ours = hasattr(mod, 'MAP')
+    if ours:
         NAMES[:] = maps.table(mod.MAP)['materials']
         assert len(NAMES) <= 28, 'gear starts at 28'
     extra = build() or {}
@@ -206,6 +210,8 @@ def export(name):
             bodies[ob.name] = mesh_arrays(ob, deps); continue
         else:
             a, b8 = mesh_arrays(ob, deps), None
+            if ob.get('thin'):                                             # leaves and cloth: seen, and lit, from both sides
+                a = (*a[:-1], np.concatenate([a[-1], a[-1][:, ::-1]]))
         if extra.get('gear') and b8 is None:                                              # its crevice shading lives in the vertices
             a = (*a[:-2], openness(a[0], a[1], a[-1], extra['gear']), a[-1])
         jobs = [(ob if b8 is not None else ob.name, a, None)]
@@ -213,12 +219,13 @@ def export(name):
         if marks and (p := paint(marks, a)):
             jobs.append((ob.name + ' marks', *p))
         for label, a, uv in jobs:
+            step = 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534)) if ours else None
             for piece in split(a[-1], lambda t: a[0][t].mean(1), lambda t: len(np.unique(t))):
                 used, idx = np.unique(piece, return_inverse=True)
-                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used])
+                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step)
                 vb, ib = v.tobytes(), t.astype('<u2').tobytes()
                 ib += b'\0' * (-len(ib) % 4)
-                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
+                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [float(x) if ours else round(float(x), 5) for x in lo], 'size': [float(x) if ours else round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
                 blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
     head = json.dumps({'materials': NAMES, 'meshes': meshes, **extra}, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)

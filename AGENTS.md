@@ -65,9 +65,9 @@ GitHub Pages needs a public repo or a paid GitHub plan.
 Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.py` writes
 `public/models/<name>.bin`. Finished models and textures are in the repo, so playing needs no Blender.
 
-    python art/fetch.py && python art/pack.py   # scans from Poly Haven into public/textures
-    bash tools/model.sh rifle_a rifle_b hands soldier   # rebuild models
-    node tools/bake.mjs                         # light bounced round the dock; after changing big shapes
+    python art/fetch.py && python art/pack.py   # scans from Poly Haven into public/textures; pack.py hilltown for the town's
+    bash tools/model.sh rifle_a rifle_b hands soldier   # rebuild models; town:hill_walls is one part of Hill Town
+    node tools/bake.mjs                         # light bounced round the dock; after changing big shapes. The town: bake.mjs hilltown --rays 256
     node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
     node tools/clip.mjs name --seed 972 --from 1080   # a film of a real practice fight; tools/ghost.mjs finds good ones
     node tools/see.mjs man 24,0,6.2,1.57,-0.1,0,show:ads/0.5/1.9/1.35   # a soldier: pose/turned/metres/camera height
@@ -75,6 +75,11 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     python art/gait.py                          # client/gait.json again, from the recordings in art/src/mocap
     sh tools/frames.sh                          # the bolt and the reload, frame by frame
     sh tools/pair.sh                            # both rifles from the same views, side by side
+
+Hill Town is built on its own collision: `art/town.py` reads the solids of `shared/maps/hilltown.js`, `art/lime.py` turns them into one
+soft mass of plaster, and `house.py`, `street.py`, `garden.py`, `cloth_line.py` and `quay.py` hold the parts that go on it. After a change of
+the layout run every `town:hill_*`, the bake and `node tools/fit.mjs hilltown`. `thin` and `glow` in `client/maps/hilltown.json` are
+leaves and cloth the sun shines through, and lamps.
 
 `art/arms.py` holds what both rifles share: it maps pixels of a concept picture to rifle space, so a part is
 placed where the picture shows it. The soldier carries a light copy of each rifle, so rebuild `soldier` after

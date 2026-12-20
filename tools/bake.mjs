@@ -1,6 +1,7 @@
 // Bakes sky light and bounced light into a 3D grid: public/models/<map>.light.bin.
 //   node tools/bake.mjs [map] [--rays 96] [--step 0.5] [--threads 10]
-// The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes.
+// The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. baked.even, 0 to 1:
+// how far red, green and blue must agree about where the light comes from. A coloured sun through a window needs it, or walls turn orange and green.
 // Rays leave every grid point once; what they hit is kept, then light is passed round four times.
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const { min: MIN, span: SPAN } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
+const { min: MIN, span: SPAN, even: EVEN = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -66,6 +67,7 @@ if (isMainThread) {
   await run({ job: 'trace' }); console.log(`rays done after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (let i = 0; i < 4; i++) { await run({ job: 'light', from: i % 2 ? 1 : 0, to: i % 2 ? 0 : 1, first: i === 0 }); spread(data.grid[i % 2 ? 0 : 1], data.bad, res); }
   for (const w of pool) await w.terminate();
+  if (EVEN) agree(data.grid[0]);
   write(data.grid[0], res, step);
   console.log(`${data.bad.reduce((a, b) => a + b, 0)} points were inside something; finished in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 } else {
@@ -158,6 +160,18 @@ function spread(G, bad, res) {
         if (!was[q]) { const w = 1 / (dx * dx + dy * dy + dz * dz); n += w; for (let k = 0; k < 16; k++) sum[k] += G[q * 16 + k] * w; }
       }
       if (n) { for (let k = 0; k < 16; k++) G[p * 16 + k] = sum[k] / n; state[p] = 0; }
+    }
+  }
+}
+
+/** Turns each colour's light toward the way the light as a whole comes from. */
+function agree(G) {
+  const w = [0.3, 0.5, 0.2];
+  for (let o = 0; o < G.length; o += 16) {
+    const all = w.reduce((s, v, c) => s + v * G[o + c * 4 + 3], 0); if (all < 1e-6) continue;
+    for (let k = 0; k < 3; k++) {
+      const way = w.reduce((s, v, c) => s + v * G[o + c * 4 + k], 0) / all;
+      for (let c = 0; c < 3; c++) G[o + c * 4 + k] += (way * G[o + c * 4 + 3] - G[o + c * 4 + k]) * EVEN;
     }
   }
 }

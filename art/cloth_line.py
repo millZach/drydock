@@ -13,7 +13,7 @@ def line(k, a, b, sag=0.12, r=0.004):
     return at
 
 
-def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow=0.1, cols=26, rows=16, shape=None):
+def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow=0.1, cols=34, rows=24, shape=None):
     """Something pegged along a line from t0 to t1, hanging `drop` metres. shape(u, v): pulls the sides in, for a shirt or a towel."""
     r = k.rng; o = V(out).normalized(); grid, ph, ph2 = [], r.uniform(0, 6), r.uniform(0, 6)
     for j in range(rows + 1):
@@ -21,7 +21,8 @@ def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow
         for i in range(cols + 1):
             u = i / cols; w = u if shape is None else 0.5 + (u - 0.5) * shape(v)
             p = at(t0 + (t1 - t0) * w); peg = abs(math.sin(u * pegs * math.pi))                                # between pegs the edge droops
-            f = (math.sin(u * folds * 2 * math.pi + ph + v * 0.8) * 0.6 + math.sin(u * folds * 4.6 * math.pi + ph2 - v * 1.7) * 0.28) * (0.012 + 0.05 * v ** 0.8)
+            f = (math.sin(u * folds * 2 * math.pi + ph + v * 0.8) * 0.6 + math.sin(u * folds * 4.6 * math.pi + ph2 - v * 1.7) * 0.28) * (0.016 + 0.06 * v ** 0.8)
+            f += 0.0016 * math.sin(u * 47 + v * 9 + ph) * math.sin(v * 11 - u * 5 + ph2)              # dried stiff and creased
             row.append(p + V((0, -drop * v - peg * 0.022 * (1 - v) ** 2 + 0.006 * math.sin(u * 9 + ph) * v, 0)) + o * (f + blow * v * v))
         grid.append(row)
     k.sheet(grid, mat)
@@ -30,7 +31,7 @@ def sheet(k, at, t0, t1, drop, mat='linen', out=(0, 0, 1), pegs=3, folds=3, blow
 
 
 def shirt(v):
-    return 1.35 if v < 0.28 else 0.86 + 0.1 * v
+    t = min(1, max(0, (v - 0.2) / 0.14)); return 1.35 + (0.86 + 0.1 * v - 1.35) * t * t * (3 - 2 * t)
 
 
 def awning(k, w, out=1.5, fall=0.5, mat='canvas', valance=0.2):

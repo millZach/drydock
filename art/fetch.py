@@ -8,7 +8,7 @@ import pathlib
 import urllib.request
 
 SRC = pathlib.Path(__file__).parent / 'src'
-SKIES = {'sky': 'kloofendal_48d_partly_cloudy_puresky', 'hilltown': 'qwantani_sunset_puresky'}
+SKIES = {'sky': 'kloofendal_48d_partly_cloudy_puresky', 'hilltown': 'hilly_terrain_01_puresky'}
 SETS = {
     # concrete
     'concrete_floor_worn_001': '2k', 'dirty_concrete': '2k', 'concrete_wall_007': '2k', 'concrete_floor_02': '2k',
@@ -16,8 +16,8 @@ SETS = {
     'green_metal_rust': '2k', 'blue_metal_plate': '2k', 'rusty_metal_04': '2k', 'rusty_metal_02': '2k', 'rust_coarse_01': '2k', 'rusty_metal_05': '2k',
     # walked-on metal, timber, ground
     'metal_plate': '2k', 'metal_grate_rusty': '2k', 'rough_wood': '2k', 'old_planks_02': '2k', 'asphalt_04': '2k',
-    # Hill Town: lime plaster (trowelled, over rubble, flaking) and the render under it, limestone, clay, cloth
-    'patterned_clay_plaster': '2k', 'plastered_stone_wall': '2k', 'white_rough_plaster': '2k', 'rough_plaster_brick_04': '2k',
+    # Hill Town: lime plaster (smoothed by hand, over rubble, flaking) and the bare render under it, limestone, clay, cloth
+    'clay_plaster': '2k', 'plastered_stone_wall': '2k', 'white_rough_plaster': '2k', 'white_plaster_02': '2k',
     'rock_boulder_dry': '2k', 'red_plaster_weathered': '2k', 'rough_linen': '2k',
 }
 BODY = 'https://raw.githubusercontent.com/makehumancommunity/mpfb2/232321450cb8f1090efb30dd70465c6749dc94d6/'

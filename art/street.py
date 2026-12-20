@@ -71,8 +71,9 @@ def stone(k, outline, y, thick=0.05, mat='flag', paint=0.0, lift=0.004, edge=0.0
     v = [p for row in rows for p in row]; f, w = [], []
     for j in range(3):
         f += [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for i in range(n)]; w += [0.25 if j else 0.0] * n
-    if paint:                                                              # the brushed band, ragged on the inside
-        band = [(c[0] + (q[0] - c[0]) * (1 - s), c[1] + (q[1] - c[1]) * (1 - s)) for q in pts for s in [min(0.8, max(0.02, paint * r.uniform(0.35, 1.5) / size))]]
+    if paint:                                                              # the brushed band, wider here and narrower there
+        a, b = r.uniform(0, 6), r.uniform(0, 6); wave = lambda i: 0.95 + 0.4 * math.sin(i / n * 12.6 + a) + 0.3 * math.sin(i / n * 31.4 + b) + r.uniform(-0.1, 0.1)
+        band = [(c[0] + (q[0] - c[0]) * (1 - s), c[1] + (q[1] - c[1]) * (1 - s)) for i, q in enumerate(pts) for s in [min(0.8, max(0.02, paint * wave(i) / size))]]
         v += [(a, y + h + (a - c[0]) * tx + (b - c[1]) * tz + 0.0004, b) for a, b in band]; m = [(3 * n + i, 4 * n + i, 4 * n + (i + 1) % n, 3 * n + (i + 1) % n) for i in range(n)]
         k.n += 1; o = k.verts(v); g = k.grime
         k.grime = min(1, g + 0.25); k.faces(o, f[n:] + m, 'lime_edge', [0.6] * (2 * n) + [0.35] * n); k.grime = g
@@ -104,15 +105,16 @@ def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone', 'flag_dark'), pai
             k.grime = k.rng.uniform(0.15, 0.6); stone(k, got, y, mat=k.rng.choice(mats), paint=paint, lift=0.003)
 
 
-def tiles(k, o, across, down, w, run, pitch=0.21, show=0.36):
-    """A roof of barrel tiles. o: upper corner; across and down: unit directions; w and run: how far each way. Troughs first, covers over them."""
-    r = k.rng; o, u, d = V(o), V(across), V(down); n = u.cross(d).normalized(); n = n if n.y > 0 else -n
+def tiles(k, o, across, down, w, run, pitch=0.21, show=0.36, hip=False):
+    """A roof of barrel tiles. o: upper corner; across and down: which way; w and run: how far each way. hip: one side of a tent,
+    from a point at the top to w at the bottom. Troughs first, covers over them."""
+    r = k.rng; o, u, d = V(o), V(across).normalized(), V(down).normalized(); n = u.cross(d).normalized(); n = n if n.y > 0 else -n
     cols, rows = max(1, round(w / pitch)), max(1, math.ceil(run / show)); p = w / cols; seg = 7
     for c in range(cols + 1):
         for j in range(rows):
             for cover in ((True,) if c == cols else (False, True)):
                 a0, L = j * show, min(show + 0.07, run - j * show + 0.05)
-                if L < 0.06:
+                if L < 0.06 or (hip and abs((c + (0 if cover else 0.5)) * p - w / 2) > (a0 + L) / run * w / 2 + 0.02):
                     continue
                 x = (c + (0 if cover else 0.5)) * p + r.gauss(0, 0.005); lift = (0.052 if cover else 0.0) + r.uniform(0, 0.006); tw = r.gauss(0, 0.012)
                 ru, rl = (0.074, 0.088) if cover else (0.088, 0.074); rows_, pts = 3, []
