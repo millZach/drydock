@@ -10,6 +10,7 @@
     "dev": "node server/index.js --dev",
     "build": "vite build",
     "build:page": "vite build --mode page",
+    "deploy:page": "vite build --mode page --outDir tools/out/page && npx --yes vercel@69.6.0 deploy tools/out/page --prod --yes --project bolt-1v1 --scope zrymiller",
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js"
   },
