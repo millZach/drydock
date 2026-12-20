@@ -1,126 +1,111 @@
-// Who is online, who is waiting, and who plays whom. First come, first served.
-import { Match } from './match.js';
+// Who is online and who is waiting. It introduces two people to each other and sends them to a room of their own
+// (room.js), where the match happens. It must stay quick with thousands of people here: what everybody sees goes out
+// on a timer, slower the more people there are, never once per change.
 import { MATCH } from '../shared/config.js';
+import { apart, between } from './sites.js';
+import { cleanName, NOBODY } from './names.js';
+import { Budget } from './budget.js';
 
-const FOUND_MS = 3000;        // time between "opponent found" and the match loading
-const cleanName = (v) => String(v ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || 'Player';
-const cleanCode = (v) => (/^[a-z0-9]{4,12}$/.test(v) ? v : null);
+const NEAR = 2500, WIDER = 1200;          // km somebody accepts at once, and how much more for every second they wait
+const LOOK = 250;                         // ms between looks through the queue
+const TELL = 1000, EACH = 2;              // ms between status messages: at least TELL, and EACH more per person reading them
+const KEEPS_PLACE = 25000;                // if the other one never turned up, you wait on as if you had never left
+const STUCK = (MATCH.minutes * 60 + 120) * 1000;
 
 export class Lobby {
-  constructor(world) {
-    this.world = world;
-    this.people = new Set();
-    this.queue = [];
-    this.rooms = new Map();    // code -> the person waiting in it
-    this.pairs = new Set();    // found, not started yet: { a, b, at }
-    this.matches = new Set();
+  /** saved/save: what must outlive a sleep (matches running, money spent). roomId: a name nobody can guess. */
+  constructor({ saved = {}, save = () => {}, limit = Infinity, roomId }) {
+    this.people = new Set(); this.queue = new Set(); this.save = save; this.roomId = roomId;
+    this.running = new Map(saved.running ?? []);          // room -> when its match started
+    this.budget = new Budget(limit, saved.budget);
+    this.lookAt = this.tellAt = null; this.told = -Infinity;
   }
 
-  /** `send(msg)` delivers one message. Returns the person to pass to the other calls. */
-  join(send) {
-    const who = { name: 'Player', send, at: 'lobby', match: null, pair: null, room: null, rival: null, again: false };
-    this.people.add(who);
+  /**
+   * `send(msg)` delivers one message (an object, or the same thing as text). `keep(data)` remembers a person through a
+   * sleep; `was` is what it remembered. `alive()` is false when nothing has been heard from them for a while.
+   */
+  join({ send, keep = () => {}, alive = () => true, at = null, was = null }) {
+    const who = { send, keep, alive, name: NOBODY, where: 'home', since: 0, paired: -Infinity, place: at, ...was };
+    this.people.add(who); this.sort(who);
     return who;
   }
 
-  leave(who) {
-    this.stepOut(who);
-    this.people.delete(who);
-    this.tell();
-  }
+  remember(who) { who.keep({ name: who.name, where: who.where, since: who.since, paired: who.paired, place: who.place }); }
 
-  /** Take someone out of whatever they are in. */
-  stepOut(who) {
-    this.queue = this.queue.filter(w => w !== who);
-    if (who.room && this.rooms.get(who.room) === who) this.rooms.delete(who.room);
-    who.room = null;
-    if (who.pair) {
-      const { a, b } = who.pair, other = a === who ? b : a;
-      this.pairs.delete(who.pair);
-      a.pair = b.pair = null;
-      other.at = 'lobby';
-      other.send({ t: 'lost' });
-      this.enqueue(other, true);          // they did nothing wrong: back to the front
-    }
-    if (who.match) who.match.drop(who);
-    if (who.rival) { who.rival.send({ t: 'rivalGone' }); who.rival.rival = null; who.rival = null; }
-    who.again = false;
-    who.at = 'lobby';
-  }
+  sort(who) { if (who.where === 'queue') this.queue.add(who); else this.queue.delete(who); }
+  move(who, where, now) { if (who.where === where) return; who.where = where; this.sort(who); this.remember(who); this.changed(now); }
 
-  enqueue(who, front = false) {
-    if (this.queue.includes(who)) return;
-    who.at = 'queue';
-    if (front) this.queue.unshift(who); else this.queue.push(who);
-  }
+  leave(who, now) { this.queue.delete(who); if (this.people.delete(who)) this.changed(now); }
 
   message(who, m, now) {
     switch (m?.t) {
-      case 'hello': who.name = cleanName(m.name); this.tell(); break;
-      case 'find': if (who.at === 'lobby') { this.stepOut(who); this.enqueue(who); this.pairUp(now); this.tell(); } break;
-      case 'cancel': if (who.at === 'queue' || who.at === 'room') { this.stepOut(who); this.tell(); } break;
-      case 'room': this.enterRoom(who, cleanCode(m.code), now); break;
-      case 'again': this.again(who, now); break;
-      case 'quit': this.stepOut(who); this.tell(); break;
-      case 'c': who.match?.receive(who, m.c); break;
-      case 'ping': who.send({ t: 'pong', c: m.c }); break;
+      case 'hello':
+        who.name = cleanName(m.name); if (m.where === 'away') this.move(who, 'away', now);
+        this.remember(who); this.changed(now); who.send({ t: 'you', name: who.name }); who.send(this.status());
+        break;
+      case 'find':
+        if (who.where === 'queue') break;
+        if (!this.open(now)) { who.send({ t: 'closed' }); break; }
+        if (now - who.paired > KEEPS_PLACE) who.since = now;
+        this.move(who, 'queue', now); this.lookAt ??= now + LOOK;
+        break;
+      case 'home': this.move(who, 'home', now); break;
+      case 'away': this.move(who, 'away', now); break;
     }
   }
 
+  // ---- matching
+  /** Longest wait first, without those who have gone quiet: their computer may be asleep. */
+  waiting() { return [...this.queue].filter((w) => w.alive()).sort((a, b) => a.since - b.since); }
+
+  /** Each takes the nearest person within reach, and reach grows until it is the whole world. Returns how many are left. */
   pairUp(now) {
-    while (this.queue.length >= 2) this.found(this.queue.shift(), this.queue.shift(), now);
+    const queue = this.waiting(), taken = new Set();
+    for (const a of queue) {
+      if (taken.has(a)) continue;
+      const reach = NEAR + Math.max(0, now - a.since) / 1000 * WIDER; let best = null, least = Infinity;
+      for (const b of queue) { if (b === a || taken.has(b)) continue; const d = apart(a.place, b.place); if (d < least) { least = d; best = b; } }
+      if (!best || least > reach) continue;
+      taken.add(a); taken.add(best);
+      const room = `${between(a.place, best.place)}.${this.roomId()}`;
+      for (const w of [a, best]) { w.paired = now; this.move(w, 'away', now); w.send({ t: 'go', room }); }
+    }
+    return queue.length - taken.size;
   }
 
-  enterRoom(who, code, now) {
-    if (!code || who.at !== 'lobby') return;
-    this.stepOut(who);
-    const host = this.rooms.get(code);
-    if (host) { this.rooms.delete(code); host.room = null; this.found(host, who, now); }
-    else { this.rooms.set(code, who); who.room = code; who.at = 'room'; }
-    this.tell();
+  // ---- what rooms report
+  open(now) { return this.budget.covers(this.running.size + 1, now); }
+
+  /** A room has two people and wants to start. False means there is no money left this month. */
+  begin(room, now) {
+    for (const [r, at] of this.running) if (now - at > STUCK) this.running.delete(r);
+    if (!this.running.has(room) && !this.open(now)) return false;
+    this.running.set(room, now); this.store(); this.changed(now);
+    return true;
   }
 
-  again(who, now) {
-    const other = who.rival;
-    if (!other) return;
-    who.again = true;
-    other.send({ t: 'rivalReady' });
-    if (other.again) { who.rival = other.rival = null; who.again = other.again = false; this.found(who, other, now); this.tell(); }
+  end(room, { seconds = 0, messages = 0 } = {}, now) { if (this.running.delete(room)) { this.budget.spend(seconds, messages, now); this.store(); this.changed(now); } }
+
+  store() { this.save({ running: [...this.running], budget: this.budget.save() }); }
+
+  // ---- what everybody sees
+  status() {
+    const queue = this.waiting();
+    return { t: 'lobby', online: this.people.size, matches: this.running.size, kills: MATCH.kills, waiting: queue.slice(0, 20).map((w) => w.name), queued: queue.length };
   }
 
-  found(a, b, now) {
-    const pair = { a, b, at: now + FOUND_MS };
-    this.pairs.add(pair);
-    for (const w of [a, b]) { w.pair = pair; w.at = 'found'; }
-    a.send({ t: 'found', name: b.name, ms: FOUND_MS });
-    b.send({ t: 'found', name: a.name, ms: FOUND_MS });
-  }
+  changed(now) { this.tellAt ??= Math.max(now, this.told + Math.max(TELL, this.people.size * EACH)); }
+
+  /** When tick wants to be called next, or null: then this may sleep. */
+  due() { return this.lookAt === null ? this.tellAt : this.tellAt === null ? this.lookAt : Math.min(this.lookAt, this.tellAt); }
 
   tick(now) {
-    for (const pair of this.pairs) {
-      if (now < pair.at) continue;
-      this.pairs.delete(pair);
-      const { a, b } = pair;
-      a.pair = b.pair = null;
-      const match = new Match(this.world, [a, b], now, (m) => {
-        this.matches.delete(m);
-        for (const w of [a, b]) { w.match = null; w.at = 'lobby'; }
-        a.rival = b; b.rival = a;
-        this.tell();
-      });
-      this.matches.add(match);
-      for (const w of [a, b]) { w.match = match; w.at = 'match'; w.again = false; }
-      this.tell();
+    if (this.lookAt !== null && now >= this.lookAt) { this.lookAt = null; if (this.pairUp(now) > 1) this.lookAt = now + LOOK; }
+    if (this.tellAt !== null && now >= this.tellAt) {
+      this.tellAt = null; this.told = now;
+      const text = JSON.stringify(this.status());
+      for (const w of this.people) if (w.where !== 'away') w.send(text);
     }
-    for (const m of this.matches) m.tick(now);
-  }
-
-  /** Everyone's lobby screen, whenever something on it changes. */
-  tell() {
-    const msg = {
-      t: 'lobby', online: this.people.size, matches: this.matches.size, kills: MATCH.kills,
-      waiting: this.queue.slice(0, 20).map(w => w.name), queued: this.queue.length,
-    };
-    for (const w of this.people) w.send({ ...msg, you: w.at, name: w.name });
   }
 }

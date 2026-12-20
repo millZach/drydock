@@ -13,14 +13,14 @@ const canvas = $('view');
 const view = new View(canvas, settings.quality, settings.rifle), input = new Input(canvas), hud = new Hud(), sound = new Sound();
 
 let screen = 'home', backTo = 'home';
-let place = 'lobby';                 // what the server says: lobby | queue | room | found | match
+let place = 'lobby';                 // lobby | queue | joining (on the way to an opponent) | room (waiting for a friend) | found | match
 let since = 0, foundAt = 0, foundName = '', rival = '';
 const invite = /^#([a-z0-9]{4,12})$/.exec(location.hash)?.[1] ?? null;
 let code = null;
 
 function show(name) {
   screen = name;
-  $('menu').hidden = name === null;
+  $('menu').hidden = name === null; if (name !== 'home') $('notice').hidden = true;
   for (const s of document.querySelectorAll('.panel')) s.hidden = s.id !== `p-${name}`;
   $('keys').hidden = name === 'over' || name === 'settings';
   game.live = name === null;
@@ -38,34 +38,53 @@ async function play() {
 function pause() {
   if (screen !== null) return;
   $('pause-title').textContent = game.mode === 'match' ? 'Match running' : 'Practice range';
-  $('pause-sub').textContent = game.mode === 'match' ? 'The match does not stop while this is open.' : place === 'queue' ? 'You are still in the queue.' : '';
+  $('pause-sub').textContent = game.mode === 'match' ? 'The match does not stop while this is open.' : place === 'queue' || place === 'joining' ? 'You are still in the queue.' : '';
   show('pause');
 }
-function toLobby() {
-  if (place !== 'lobby' || game.mode === 'match') net.send({ t: 'quit' });
-  game.idle(); show('home');
-}
+/** Out of the queue, the room or the match, whichever it was. */
+function quit() { net.leave(); foundAt = 0; if (place !== 'lobby') net.lobby.send({ t: 'home' }); place = 'lobby'; }
+function toLobby() { quit(); game.idle(); show('home'); }
 function practice() { game.practice(); play(); }
+function find() { if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find' }); }
+/** Into a room by private link: yours or a friend's. */
+function visit(code) { net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
+/** The opponent is gone before the match began. */
+function again() { net.leave(); foundAt = 0; find(); hud.banner('Opponent left. Back in the queue.', 3); }
+/** Nothing doing online: say why, and leave the player wherever they can go on playing. */
+function stop(why) { quit(); if (game.mode === 'match' || screen === 'over' || screen === 'friend') { game.idle(); show('home'); } $('notice').textContent = why; $('notice').hidden = false; if (game.mode === 'practice') hud.banner(why, 6); }
 
-const on = {
-  open() { net.send({ t: 'hello', name: settings.name }); $('find').disabled = $('friend').disabled = $('join').disabled = false; },
+const lobby = {
+  open() {
+    net.lobby.send({ t: 'hello', name: settings.name, where: place === 'lobby' || place === 'queue' ? 'home' : 'away' });
+    if (place === 'queue') net.lobby.send({ t: 'find' });
+    $('find').disabled = $('friend').disabled = $('join').disabled = false;
+  },
   close() {
     $('counts').textContent = 'Not connected. Trying again…'; $('waiting').replaceChildren();
     $('find').disabled = $('friend').disabled = $('join').disabled = true;
-    if (game.mode === 'match' || place !== 'lobby') { game.idle(); show('home'); }
-    place = 'lobby';
   },
+  you(m) { if (settings.name && m.name !== settings.name && document.activeElement !== $('name')) { settings.name = $('name').value = m.name; save(); } },
+  go(m) { if (place !== 'queue') return; place = 'joining'; net.enter(m.room, settings.name); },
+  closed() { stop('Online play is closed until next month. Practice still works.'); },
   lobby(m) {
-    if (m.you === 'queue' && place !== 'queue') since = performance.now();
-    place = m.you;
     const n = m.queued, games = m.matches;
     $('limit').textContent = m.kills;
     $('counts').textContent = `${m.online} online, ${n} waiting, ${games} ${games === 1 ? 'match' : 'matches'} running`;
     $('waiting').replaceChildren(...m.waiting.map((w) => Object.assign(document.createElement('li'), { textContent: w })));
   },
+};
+const room = {
+  wait() { foundAt = 0; if (place !== 'joining') place = 'room'; },
   found(m) { foundAt = performance.now() + m.ms; foundName = m.name; place = 'found'; sound.play('found', { gain: 0.9 }); if (screen === 'over') { game.practice(); play(); } },
-  lost() { foundAt = 0; hud.banner('Opponent left. Back in the queue.', 3); },
-  start(m) { foundAt = 0; rival = m.names[1 - m.you]; game.start(m); play(); },
+  lost: again,
+  full() { stop('That match is full, or over. Ask for a new link.'); },
+  closed() { lobby.closed(); },
+  close() {
+    if (place === 'joining') again();
+    else if (screen === 'over') room.rivalGone();
+    else stop('The connection was lost.');
+  },
+  start(m) { foundAt = 0; place = 'match'; rival = m.names[1 - m.you]; game.start(m); play(); },
   live() { hud.banner('Go', 0.8); sound.play('hitHead', { gain: 0.6 }); },
   s(m) { if (game.mode === 'match') game.onSnap(m); },
   shot(m) { game.onShot(m); },
@@ -86,17 +105,18 @@ const on = {
   rivalReady() { $('over-sub').textContent = `${rival} wants a rematch.`; },
   rivalGone() { const left = $('again').disabled && /left/.test($('over-sub').textContent); $('again').disabled = true; if (!left) $('over-sub').textContent = `${rival} went back to the lobby.`; },
 };
-const net = new Net(on);
+const net = new Net(lobby, room);
 const world = new World();
 const game = new Game({ world, view, input, hud, sound, net });
+view.busy = () => game.mode === 'match' && !game.over;
 
 // ---- buttons
 const click = (id, fn) => $(id).addEventListener('click', () => { sound.start().then(() => sound.play('click', { gain: 0.4 })); fn(); });
-click('find', () => { net.send({ t: 'find' }); practice(); });
-click('join', () => { net.send({ t: 'room', code: invite }); history.replaceState(null, '', location.pathname + location.search); $('join').hidden = true; $('find').className = 'main'; practice(); });
+click('find', () => { find(); practice(); });
+click('join', () => { visit(invite); history.replaceState(null, '', location.pathname + location.search); $('join').hidden = true; $('find').className = 'main'; practice(); });
 click('friend', () => {
   code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-  net.send({ t: 'room', code });
+  visit(code);
   $('link').value = `${location.origin}${location.pathname}${location.search}#${code}`; $('copy').textContent = 'Copy link';
   show('friend');
 });
@@ -111,7 +131,7 @@ for (const b of document.querySelectorAll('.to-lobby')) b.addEventListener('clic
 if (invite) { $('join').hidden = false; $('find').className = ''; }
 
 $('name').value = settings.name;
-$('name').addEventListener('change', () => { settings.name = $('name').value.trim(); save(); net.send({ t: 'hello', name: settings.name }); });
+$('name').addEventListener('change', () => { settings.name = $('name').value.trim(); save(); net.lobby.send({ t: 'hello', name: settings.name }); });
 for (const f of FIELDS) {
   const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output');
   l.append(f.label);
@@ -154,7 +174,7 @@ function frame(now) {
   if (screen !== null && input.device === 'pad') padMenu(dt);
   if (game.mode === 'practice') {
     if (foundAt) { hud.note('', 0.1); hud.banner(`Opponent found: ${foundName}. ${Math.max(1, Math.ceil((foundAt - now) / 1000))}`, 0.3); }
-    else if (place === 'queue') { const s = Math.floor((now - since) / 1000); hud.note(`Looking for an opponent, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Practice until then.`, 0.3); }
+    else if (place === 'queue' || place === 'joining') { const s = Math.floor((now - since) / 1000); hud.note(`Looking for an opponent, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Practice until then.`, 0.3); }
     else if (place === 'room') hud.note('Waiting for your friend to open the link.', 0.3);
   }
   game.frame(dt);

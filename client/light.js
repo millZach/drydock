@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import TABLE from './materials.json';
 import SURF from './surfaces.json';
+import { FILES } from './files.js';
+import { fetchModel } from './unpack.js';
 
 export const SUN = new THREE.Vector3(...TABLE.light.sun).normalize();
 const half = THREE.DataUtils.toHalfFloat;
@@ -195,9 +197,7 @@ export class Daylight {
 
   /** The baked grid: u32 header length, JSON, mean light as u16 square roots, then directions as signed bytes. */
   async load(name) {
-    const res = await fetch(`${import.meta.env.BASE_URL}models/${name}.light.bin`);
-    if (!res.ok) throw new Error(`${name}.light.bin: ${res.status}`);
-    const buf = await res.arrayBuffer(), n = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    const buf = await fetchModel(`${name}.light.bin`), n = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
     const [x, y, z] = head.res, count = x * y * z;
     const mean = new Uint16Array(buf, 4 + n, count * 4), dir = new Int8Array(buf, 4 + n + count * 8, count * 12);
     ['volR', 'volG', 'volB', 'volS'].forEach((k, c) => {
@@ -213,7 +213,7 @@ export class Daylight {
   }
 
   async sky(scene) {
-    const res = await fetch(`${import.meta.env.BASE_URL}textures/sky.avif`);
+    const res = await fetch(`${FILES}textures/sky.avif`);
     if (!res.ok) throw new Error(`sky: ${res.status}`);
     const m = U.skyMap.value = new THREE.Texture(await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     m.wrapS = THREE.RepeatWrapping; m.colorSpace = THREE.NoColorSpace; m.flipY = false; m.generateMipmaps = true; m.minFilter = THREE.LinearMipmapLinearFilter; m.anisotropy = 4; m.needsUpdate = true;

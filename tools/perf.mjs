@@ -8,7 +8,7 @@ const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d
 const page = await browser.newPage({ viewport: { width, height } });
 await page.addInitScript((s) => localStorage.setItem('drydock.settings', JSON.stringify(s)), { quality: arg('quality', 'high'), rifle: arg('rifle', 'a') });
 await page.goto(arg('url', 'http://127.0.0.1:5180'));
-await page.waitForFunction(() => window.drydock?.view.ready && !document.getElementById('find').disabled, null, { timeout: 90000 });
+await page.waitForFunction(() => window.drydock?.view.ready && !document.getElementById('find').disabled && drydock.view.sharp, null, { timeout: 90000 });
 await page.click('#range');
 await page.waitForFunction(() => window.drydock.game.live);
 const out = await page.evaluate(async (parts) => {

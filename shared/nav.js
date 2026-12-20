@@ -10,8 +10,10 @@ export const WALK = 0, DROP = 1, JUMP = 2;
 const lo = new THREE.Vector3(), hi = new THREE.Vector3();
 
 export class Nav {
-  constructor(world) {
+  /** saved: what save() gave for this same map. Without it everything is worked out again, which takes most of a second. */
+  constructor(world, saved) {
     this.world = world; this.nodes = []; this.cells = Array.from({ length: NX * NZ }, () => []);
+    if (saved) return void this.restore(saved);
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) for (const y of this.floors(i - X, j - Z)) {
       this.cells[j * NX + i].push(this.nodes.length); this.nodes.push({ i: this.nodes.length, x: i - X, y, z: j - Z, to: [] });
     }
@@ -20,6 +22,17 @@ export class Nav {
     this.prune();
     /** Places to come back to life: on the floor or a quay, never on the crane, the ship or the stairs. */
     this.spots = this.nodes.filter((n) => (Math.abs(n.y) < 0.05 || Math.abs(n.y - QUAY) < 0.05) && n.to.length >= 5 && this.stands(n.x, n.y, n.z, 0.002));
+  }
+
+  /** Everything above as plain numbers: per place its cell, height and ways on, then the numbers of the places to come back to life. */
+  save() { return { places: this.nodes.map((n) => [(n.z + Z) * NX + n.x + X, n.y, ...n.to.flatMap((e) => [e.n, e.d, e.how])]), spots: this.spots.map((n) => n.i) }; }
+
+  restore({ places, spots }) {
+    this.nodes = places.map(([c, y, ...ways], i) => {
+      this.cells[c].push(i); const to = []; for (let k = 0; k < ways.length; k += 3) to.push({ n: ways[k], d: ways[k + 1], how: ways[k + 2] });
+      return { i, x: c % NX - X, y, z: Math.floor(c / NX) - Z, to };
+    });
+    this.spots = spots.map((i) => this.nodes[i]);
   }
 
   cell(x, z) { const i = Math.round(x + X), j = Math.round(z + Z); return i < 0 || j < 0 || i >= NX || j >= NZ ? [] : this.cells[j * NX + i]; }

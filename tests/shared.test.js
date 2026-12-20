@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../shared/world.js';
 import { SPAWNS, SOLIDS, QUAY, BRIDGE, solidTriangles } from '../shared/map.js';
-import { pickSpawn } from '../shared/nav.js';
+import { Nav, pickSpawn } from '../shared/nav.js';
 import { Skirmish } from '../shared/bots.js';
 import { newPlayer, stepPlayer, spreadOf, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
@@ -56,6 +56,10 @@ test('players stand still where they spawn', () => {
     run(p, 1, {});
     assert.ok(Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 0.02, `moved from ${JSON.stringify(s)} to ${p.x},${p.y},${p.z}`);
   }
+});
+
+test('shared/ways.json was saved from this map: if not, run node tools/nav.mjs', () => {
+  assert.deepEqual(new Nav(new World()).save(), world.nav.save());
 });
 
 test('the walkable map: every floor is on it, and every edge can really be walked by a player', () => {

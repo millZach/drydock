@@ -1,0 +1,25 @@
+// The game on Cloudflare: see "Put it online" in AGENTS.md.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "duel-test-84708bdf",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-12-18",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "dist", "run_worker_first": ["/play", "/match/*"], "not_found_handling": "404-page" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LOBBY", "class_name": "LobbyObject" },
+      { "name": "ROOM", "class_name": "RoomObject" }
+    ],
+    // a new version waits for running matches to finish: they last 9 minutes at most
+    "code_update_strategy": { "mode": "deferred", "max_delay": 900 }
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyObject", "RoomObject"] }],
+  // connections from one address to one Cloudflare city
+  "ratelimits": [{ "name": "DOOR", "namespace_id": "5180", "simple": { "limit": 60, "period": 60 } }],
+  // dollars of matches a month before online play stops itself; the other $5 of the $25 is for everything else
+  "vars": { "MATCH_DOLLARS": "20" },
+  // no log line per message: there are 120 a second in every match, and log lines cost money
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } }
+}

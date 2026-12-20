@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { SOLIDS, solidTriangles } from './map.js';
 import { Nav } from './nav.js';
+import WAYS from './ways.json' with { type: 'json' };
 
 const _seg = new THREE.Line3();
 const _box = new THREE.Box3();
@@ -29,8 +30,8 @@ export class World {
     this.index = g.index.array;
   }
 
-  /** Where people can stand and walk. Takes about half a second to work out, so ask once while loading. */
-  get nav() { return (this.ways ??= new Nav(this)); }
+  /** Where people can stand and walk: saved by tools/nav.mjs for the dock, worked out on the spot for any other map. */
+  get nav() { return (this.ways ??= new Nav(this, this.solids === SOLIDS ? WAYS : null)); }
 
   /**
    * Push a capsule out of the geometry. `lo`/`hi` are the end points of its core segment and are

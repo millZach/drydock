@@ -1,6 +1,7 @@
 // Recorded sounds only (see CREDITS.md). World sounds are placed in space, so you can hear where a
 // shot or a footstep came from.
 import { settings } from './settings.js';
+import { FILES } from './files.js';
 
 const SETS = {
   shot: ['gun_m14_1', 'gun_m14_2', 'gun_m14_3', 'gun_m14_4'], body: ['gun_remington870_1'],
@@ -27,7 +28,7 @@ export class Sound {
     this.out.connect(limit).connect(this.ctx.destination);
     await Promise.all([...new Set(Object.values(SETS).flat())].map(async (n) => {
       try {
-        const r = await fetch(`audio/${n}.ogg`);
+        const r = await fetch(`${FILES}audio/${n}.ogg`);
         this.buffers.set(n, await this.ctx.decodeAudioData(await r.arrayBuffer()));
       } catch (e) { console.warn('sound missing', n, e); }
     }));

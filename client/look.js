@@ -5,7 +5,7 @@ import { Daylight, lit } from './light.js';
 import { Frame } from './frame.js';
 import { loadModel } from './model.js';
 import { gearMaterial } from './gear.js';
-import { loadAtlas, loadSurfaces, surfaceMaterial } from './surface.js';
+import { loadAtlas, loadSurfaces, sharpen, surfaceMaterial } from './surface.js';
 
 const q = new URLSearchParams(location.search), canvas = document.getElementById('c');
 const r = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -26,7 +26,7 @@ const mat = surfaceMaterial(), marks = surfaceMaterial({ decal: true });
 const worn = gearMaterial(), wornMarks = gearMaterial({ decal: true });
 // a model, or some of its parts: rifle:body+barrel+bolt
 const wanted = (q.get('m') ?? 'container').split(',').map((v) => { const [name, parts] = v.split(':'); return { name, parts: parts?.replaceAll('_', ' ').split('+') }; });
-const [models] = await Promise.all([Promise.all(wanted.map((w) => loadModel(w.name))), loadSurfaces(r, Number(q.get('tex') ?? 2048)), loadAtlas(r), day.sky(scene), q.get('light') && day.load(q.get('light'))]);
+const [models] = await Promise.all([Promise.all(wanted.map((w) => loadModel(w.name))), loadSurfaces(r, q.get('tex') !== '1024').then(() => q.get('tex') !== '1024' && sharpen(r)), loadAtlas(r), day.sky(scene), q.get('light') && day.load(q.get('light'))]);
 const box = new THREE.Box3();
 models.forEach((m, i) => {
   for (const g of m.meshes) {

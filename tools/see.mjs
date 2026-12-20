@@ -9,7 +9,7 @@ try {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.add(m.text().slice(0, 900)); }); page.on('pageerror', (e) => errs.add(e.stack));
   await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify(q)), { quality: opt.quality ?? 'high', rifle: opt.rifle ?? 'a' });
   const t = Date.now(); await page.goto(opt.url ?? 'http://127.0.0.1:5190');
-  await page.waitForFunction(() => window.drydock?.view.ready, null, { timeout: 90000 }).catch(() => errs.add('never became ready')); console.log(`loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  await page.waitForFunction(() => window.drydock?.view.ready && drydock.view.sharp, null, { timeout: 90000 }).catch(() => errs.add('never became ready')); console.log(`loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   await page.screenshot({ path: `tools/out/${name}-home.png` });
   await page.evaluate(() => { drydock.game.practice(); drydock.game.live = true; drydock.game.bots.still = true; drydock.game.bots.bots.forEach((b) => { b.p.y = b.was.y = -40; }); document.getElementById('menu').hidden = true; });
   for (const [i, v] of views.entries()) {

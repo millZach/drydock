@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import TABLE from './materials.json';
 import SURF from './surfaces.json';
 import { LIGHT_GLSL, U, lightFragment } from './light.js';
+import { FILES } from './files.js';
 
 const SETS = Object.keys(TABLE.sets);
 export const NAMES = Object.keys(TABLE.materials);
@@ -48,35 +49,66 @@ function makeNoise(n = 64) {
 
 export const loadSteps = SETS.length * 2;
 
-/** Loads the scans into two texture arrays. size is 2048, or 1024 for machines short on video memory. */
-export async function loadSurfaces(renderer, size, onStep = () => {}) {
+const size = (t) => t.image.width, pause = (ms) => new Promise((go) => setTimeout(go, ms));
+
+/**
+ * Loads the scans into two texture arrays, colour and shape. Everybody starts with the half-size ones, a quarter of the
+ * download. With `full` there is room above them for the real ones, which sharpen() brings while the player is already playing.
+ */
+export async function loadSurfaces(renderer, full, onStep = () => {}) {
   maps.table.value = makeTable();
   maps.noise3.value = makeNoise();
-  const gl = renderer.getContext(), handle = (t) => renderer.properties.get(t).__webglTexture;
-  const array = (srgb) => {
-    const t = new THREE.DataArrayTexture(null, size, size, SETS.length);
-    t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const gl = renderer.getContext(), n = full ? 2048 : 1024, level = full ? 1 : 0;
+  for (const [map, space] of [[maps.colorMap, THREE.SRGBColorSpace], [maps.shapeMap, THREE.NoColorSpace]]) {
+    const t = map.value = new THREE.DataArrayTexture(null, n, n, SETS.length);
+    t.format = THREE.RGBAFormat; t.colorSpace = space; t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     t.generateMipmaps = true; t.needsUpdate = true; t.source.dataReady = false;   // allocate now, fill layer by layer
     renderer.initTexture(t);
-    return t;
-  };
-  maps.colorMap.value = array(true); maps.shapeMap.value = array(false);
-  await Promise.all(SETS.flatMap((s, layer) => [['c', maps.colorMap.value], ['n', maps.shapeMap.value]].map(async ([kind, tex]) => {
-    const res = await fetch(`${import.meta.env.BASE_URL}textures/${s}-${kind}.avif`);
-    if (!res.ok) throw new Error(`${s}-${kind}: ${res.status}`);
-    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(size !== 2048 && { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) });
-    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, handle(tex));
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
-    bmp.close(); onStep();
-  })));
-  for (const t of [maps.colorMap.value, maps.shapeMap.value]) { renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, handle(t)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
-  renderer.state.unbindTexture();
+    // the first write to a level makes the driver blank all of it, most of a second for the big one: have that now, while files are on their way
+    if (full) bound(renderer, t, () => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 1); });
+  }
+  await Promise.all(scans('.1k.avif').map(async ([url, t, layer]) => { const bmp = await picture(url); put(renderer, t, level, layer, bmp, 0, 1024); bmp.close(); onStep(); }));
+  for (const t of [maps.colorMap.value, maps.shapeMap.value]) bound(renderer, t, () => gl.generateMipmap(gl.TEXTURE_2D_ARRAY));
+}
+
+/** The full-size scans, a strip at a time, then switched on all at once. `free` resolves when there is time for a little work. */
+export async function sharpen(renderer, free = () => pause(0)) {
+  const gl = renderer.getContext(), todo = scans('.avif'), STRIP = 256;
+  await Promise.all([0, 1, 2].map(async () => {
+    while (todo.length) {
+      const [url, t, layer] = todo.shift(); await free(); const bmp = await picture(url);
+      for (let y = 0; y < size(t); y += STRIP) { await free(); put(renderer, t, 0, layer, bmp, y, STRIP); }
+      bmp.close();
+    }
+  }));
+  for (const t of [maps.colorMap.value, maps.shapeMap.value]) bound(renderer, t, () => gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 0));
+}
+
+const scans = (end) => SETS.flatMap((s, layer) => [[`${s}-c${end}`, maps.colorMap.value, layer], [`${s}-n${end}`, maps.shapeMap.value, layer]]);
+
+async function picture(name) {
+  const res = await fetch(`${FILES}textures/${name}`);
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
+
+function bound(renderer, t, work) {
+  const gl = renderer.getContext(), { state } = renderer;
+  state.activeTexture(gl.TEXTURE0); state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(t).__webglTexture); work(gl); state.unbindTexture();
+}
+
+/** Rows y to y + rows of a picture into one layer. */
+function put(renderer, t, level, layer, bmp, y, rows) {
+  bound(renderer, t, (gl) => {
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, y, layer, bmp.width, rows, 1, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  });
 }
 
 export async function loadAtlas(renderer) {
-  const res = await fetch(`${import.meta.env.BASE_URL}textures/marks.webp`);
+  const res = await fetch(`${FILES}textures/marks.webp`);
   if (!res.ok || !/image/.test(res.headers.get('content-type') ?? '')) return;
   const t = maps.atlas.value = new THREE.Texture(await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;

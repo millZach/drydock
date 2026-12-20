@@ -1,27 +1,25 @@
-// The socket, the server's clock, and the enemy as seen a moment ago.
+// Two sockets, the server's clock, and the enemy as seen a moment ago. One socket is the lobby, open all the time. The
+// other is a room for two, open from the moment there is an opponent (or a private link) until you leave it.
 // Add ?lag=80&jitter=20 to the page address to play with a worse connection than you have.
+import { SERVER } from './files.js';
+
 const q = new URLSearchParams(location.search);
 const LAG = Number(q.get('lag') || 0) / 2, JITTER = Number(q.get('jitter') || 0) / 2;
 
-export class Net {
-  constructor(on) {
-    this.on = on;                 // { messageType: handler, open, close }
-    this.rtt = 0;
+const QUIET = 30000;               // ms between signs of life. The server answers this one without waking up
+
+/** One socket. */
+class Line {
+  constructor(path, { open = () => {}, take, close }) {
     this.out = Object.assign([], { at: 0 }); this.in = Object.assign([], { at: 0 });
-    this.resetClock();
-    this.connect();
-    setInterval(() => this.send({ t: 'ping', c: performance.now() }), 1000);
+    const url = new URL(path, SERVER); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = ''; url.hash = '';
+    const ws = this.ws = new WebSocket(url); this.shut = false;
+    ws.onopen = () => { if (this.shut) ws.close(); else { this.beat = setInterval(() => this.raw('ping'), QUIET); open(); } };
+    ws.onclose = () => { clearInterval(this.beat); if (!this.shut) close(); };
+    ws.onmessage = (e) => { if (e.data !== 'pong') this.late('in', () => { if (!this.shut) take(JSON.parse(e.data)); }); };
   }
 
-  connect() {
-    const url = new URL('play', location.href);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.search = ''; url.hash = '';
-    const ws = this.ws = new WebSocket(url);
-    ws.onopen = () => this.on.open();
-    ws.onclose = () => { this.on.close(); setTimeout(() => this.connect(), 1500); };
-    ws.onmessage = (e) => this.late('in', () => this.take(JSON.parse(e.data)));
-  }
+  hangUp() { this.shut = true; clearInterval(this.beat); if (this.ws.readyState === WebSocket.OPEN) this.ws.close(); }
 
   /** Delay a delivery by the simulated lag without changing the order. */
   late(slot, fn) {
@@ -33,19 +31,43 @@ export class Net {
     setTimeout(() => line.shift()(), line.at - now);      // whichever timer fires first takes the oldest
   }
 
-  send(m) {
-    if (this.ws.readyState !== WebSocket.OPEN) return;
-    const data = JSON.stringify(m), ws = this.ws;
-    this.late('out', () => { if (ws.readyState === WebSocket.OPEN) ws.send(data); });
+  raw(data) { if (this.ws.readyState === WebSocket.OPEN) this.ws.send(data); }
+  send(m) { const data = JSON.stringify(m); this.late('out', () => this.raw(data)); }
+}
+
+export class Net {
+  /** lobby and room: { messageType: handler, open, close } for what each of the two says. */
+  constructor(lobby, room) {
+    Object.assign(this, { on: { lobby, room }, room: null, rtt: 0, tries: 0 });
+    this.resetClock();
+    this.connect();
+    setInterval(() => { if (this.timing) this.send({ t: 'ping', c: performance.now() }); }, 1000);
   }
+
+  /** Come back by itself, slower each time and never all at once: after an update everybody does this together. */
+  connect() {
+    this.lobby = new Line('play', {
+      open: () => { this.tries = 0; this.on.lobby.open(); }, take: (m) => this.on.lobby[m.t]?.(m),
+      close: () => { this.on.lobby.close(); setTimeout(() => this.connect(), Math.min(30000, 1500 * 2 ** this.tries++) * (0.5 + Math.random())); },
+    });
+  }
+
+  enter(id, name) {
+    this.leave(); this.rtt = 0;
+    const line = this.room = new Line(`match/${id}`, { open: () => line.send({ t: 'hello', name }), take: (m) => this.take(m), close: () => { this.leave(); this.on.room.close(); } });
+  }
+  leave() { this.room?.hangUp(); this.room = null; this.timing = false; }
+
+  /** To the opponent's side of things. The lobby has its own: net.lobby.send. */
+  send(m) { this.room?.send(m); }
 
   take(m) {
     if (m.t === 'pong') { const r = performance.now() - m.c; this.rtt = this.rtt ? this.rtt * 0.7 + r * 0.3 : r; return; }
     if (m.t === 's') this.snap(m);
-    this.on[m.t]?.(m);
+    this.on.room[m.t]?.(m);
   }
 
-  resetClock() { this.offset = null; this.jitter = 4; this.delay = 45; this.buf = []; }
+  resetClock() { this.timing = !!this.room; this.offset = null; this.jitter = 4; this.delay = 45; this.buf = []; }
 
   snap(m) {
     const s = m.n - performance.now();

@@ -7,3 +7,5 @@ art/src/
 art/build/
 *.blend1
 __pycache__/
+.wrangler/
+.dev.vars*

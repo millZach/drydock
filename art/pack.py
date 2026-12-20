@@ -3,6 +3,7 @@
     python art/pack.py            needs Pillow with AVIF, numpy, opencv-python
 
 Per set: <id>-c.avif is colour, <id>-n.avif is normal x, normal y, roughness (no chroma subsampling).
+The same at half size, .1k.avif, is what a player sees for the first seconds, or always on medium and low.
 The sky keeps only what is above the horizon, sun clipped, in a 2.4 gamma.
 """
 import json
@@ -31,8 +32,9 @@ def one(name):
     nor = np.asarray(Image.open(src / 'nor.jpg').convert('RGB'), np.uint8)
     # the scan's own small shadows go into its colour: the game has no room for a separate map
     col = np.asarray(diff, np.float32) * (0.35 + 0.65 * arm[:, :, :1] / 255) ** (1 / 2.2)
-    Image.fromarray(col.round().astype(np.uint8)).save(OUT / f'{name}-c.avif', quality=68, speed=5)
-    Image.fromarray(np.dstack([nor[:, :, 0], nor[:, :, 1], arm[:, :, 1].astype(np.uint8)])).save(OUT / f'{name}-n.avif', quality=72, subsampling='4:4:4', speed=5)
+    for kind, px, how in (('c', col.round(), {'quality': 68}), ('n', np.dstack([nor[:, :, 0], nor[:, :, 1], arm[:, :, 1]]), {'quality': 72, 'subsampling': '4:4:4'})):
+        im = Image.fromarray(px.astype(np.uint8))
+        im.save(OUT / f'{name}-{kind}.avif', speed=5, **how); im.reduce(2).save(OUT / f'{name}-{kind}.1k.avif', speed=5, **how)
     mean = linear(col).reshape(-1, 3).mean(0)
     return name, {'mean': [round(float(v), 4) for v in mean], 'rough': round(float(arm[:, :, 1].mean() / 255), 3)}
 

@@ -6,7 +6,7 @@ import { Daylight, SUN, U } from './light.js';
 import { Effects } from './fx.js';
 import { Frame } from './frame.js';
 import { loadModel } from './model.js';
-import { loadAtlas, loadSteps, loadSurfaces, maps, surfaceMaterial } from './surface.js';
+import { loadAtlas, loadSteps, loadSurfaces, maps, sharpen, surfaceMaterial } from './surface.js';
 import { makeSea } from './sea.js';
 import { gearMaterial } from './gear.js';
 import { Rifle } from './rifle.js';
@@ -44,7 +44,7 @@ export class View {
     const total = loadSteps + MODELS.length + 7; let done = 0;
     const step = (v) => { onStep(Math.min(1, ++done / total)); return v; }, r = this.renderer, scene = this.scene;
     const [models] = await Promise.all([
-      Promise.all(MODELS.map((m) => loadModel(m).then(step))), loadSurfaces(r, this.q.textures, step),
+      Promise.all(MODELS.map((m) => loadModel(m).then(step))), loadSurfaces(r, this.q.textures === 2048, step),
       loadAtlas(r).then(step), this.day.sky(scene).then(step), this.day.load('dock').then(step),
     ]);
     const mat = surfaceMaterial(), paint = surfaceMaterial({ decal: true });
@@ -66,10 +66,25 @@ export class View {
     // build every shader now, not on the first frame that needs it
     this.drawPlayer(0, { x: 0, y: 0, z: 12, yaw: 0, pitch: 0, eye: 1.62, ads: 0 }, 0); this.camera.layers.enable(1);
     await r.compileAsync(scene, this.camera); await r.compileAsync(this.rifle.scene, this.rifle.camera);
-    this.hidePlayers();
-    step(); this.ready = true;
+    this.warm();
+    step();
     this.index();
+    this.sharp = this.q.textures === 2048 ? sharpen(r, () => this.idle()).then(() => true, (e) => { console.error(e); return false; }) : Promise.resolve(true);
   }
+
+  /** Draw one of everything behind the loading screen. The driver finishes a shader the first time it draws with it, and that
+   * must not happen on somebody's first step or first shot. */
+  warm() {
+    const at = { yaw: 0, pitch: 0, eye: 1.62, ads: 0, ground: true };
+    this.aim([0, 1.7, 14], 0, 0, 0, 1.2); this.ready = true;
+    this.drawPlayer(0, { ...at, x: 0, y: 0, z: 11 }, 0); this.drawPlayer(1, { ...at, x: 1, y: 0, z: -14 }, 0); this.drawSelf({ ...at, x: 0, y: 0, z: 14 }, 0);
+    this.flash([0, 1.5, 12], [0, 1.5, 0]); this.blood([0.3, 1.2, 12]); this.impact([0, 0, 10], [0, 1, 0], 'concrete');
+    this.render(0.01, true); this.render(0.01, false);
+    this.clear(); this.hidePlayers();
+  }
+
+  /** Waits until nobody would notice a short stutter. `busy` is set by main.js. */
+  async idle() { do await new Promise((go) => setTimeout(go, 8)); while (this.busy?.()); }
 
   /** Search trees for the art, built in spare moments, so a bullet hole sits on the surface you see. */
   index() {

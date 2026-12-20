@@ -1,11 +1,10 @@
 // Loads what art/export.py writes: u32 'DOCK', u32 header length, JSON, then 16-byte vertices and u16 indices per mesh.
 // Decal meshes carry 4 more bytes per vertex: where they are in the atlas. Skinned ones carry 8: four bones, four weights.
 import * as THREE from 'three';
+import { fetchModel } from './unpack.js';
 
 export async function loadModel(name) {
-  const res = await fetch(`${import.meta.env.BASE_URL}models/${name}.bin`);
-  if (!res.ok) throw new Error(`${name}.bin: ${res.status}`);
-  return readModel(await res.arrayBuffer());
+  return readModel(await fetchModel(`${name}.bin`));
 }
 
 export function readModel(buf) {

@@ -43,7 +43,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
   background: linear-gradient(90deg, rgba(20, 24, 26, .62), rgba(20, 24, 26, .12) 70%); }
 .panel { width: 340px; flex: none; background: var(--panel); padding: 28px; }
 h1 { font-size: 46px; line-height: 1; margin: 0 0 10px; font-weight: 600; letter-spacing: -.01em; } h2 { font-size: 30px; line-height: 1.1; margin: 0 0 8px; font-weight: 600; }
-.sub { margin: 0 0 20px; color: var(--dim); }
+.sub { margin: 0 0 20px; color: var(--dim); } #notice { margin: 0 0 16px; padding-left: 12px; border-left: 3px solid var(--rust-hi); }
 button, input, select { font: inherit; color: inherit; }
 button { display: block; width: 100%; margin-top: 8px; padding: 10px 14px; text-align: left; background: rgba(238, 240, 238, .08); border: 0; border-radius: 3px; cursor: pointer; }
 button:hover { background: rgba(238, 240, 238, .17); } button.main { background: var(--rust); color: #fff; } button.main:hover { background: var(--rust-hi); }
