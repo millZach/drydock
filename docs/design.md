@@ -20,7 +20,7 @@
 - No smoke from a shot. It hung in the air too long and was not needed.
 - Hands hold the rifle the way Battlefield 4 and Modern Warfare (2019) show it: the wrist nearly straight, the
   forearm coming up from below and behind.
-- The soldier has to look like a real person in real clothes.
+- The soldier has to look like a real person in real clothes, and run like one: the steps come from motion capture.
 - Practice is a fight, not a shooting range: bots shoot at each other and at you and go where they like. Nobody can
   predict where anyone comes back, in practice or in a match.
 - Subagents run on Opus 5.5 at xhigh only.

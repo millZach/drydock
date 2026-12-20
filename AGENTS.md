@@ -70,6 +70,8 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
     node tools/clip.mjs name --seed 972 --from 1080   # a film of a real practice fight; tools/ghost.mjs finds good ones
     node tools/see.mjs man 24,0,6.2,1.57,-0.1,0,show:ads/0.5/1.9/1.35   # a soldier: pose/turned/metres/camera height
+    node tools/gait.mjs name                    # how soldiers move: a sheet of pictures, --film 1 for a film, --check 1 for numbers
+    python art/gait.py                          # client/gait.json again, from the recordings in art/src/mocap
     sh tools/frames.sh                          # the bolt and the reload, frame by frame
     sh tools/pair.sh                            # both rifles from the same views, side by side
 
@@ -79,6 +81,12 @@ changing either one.
 
 The build packs the models to a third (`tools/shrink.mjs`, undone by `client/unpack.js`, bit for bit). Textures come in
 two sizes: the half size (`.1k.avif`, written by `art/pack.py`) is on screen first and the full one replaces it.
+
+Soldiers run on recorded steps. `art/gait.py` averages motion capture into one stride per speed (`client/gait.json`),
+`client/gait.js` reads it and `client/soldier.js` hangs the body between those feet and the fixed head. The legs turn
+the way they run while the chest keeps its aim; past a right angle they step backwards. After a change, look at
+`tools/gait.mjs` and run it with `--check 1`: 3 to 4 steps a second at a run, a planted boot that stays put.
+`tools/gait.mjs` and `tools/see.mjs` show whatever the address serves, so pass `--url` of a `--dev` server for unbuilt code.
 
 The soldier is made in three steps. `art/human.py` is the body. `python art/wardrobe.py` (needs numpy, scipy and
 node) cuts shirt and trousers (`suit.py`) and drapes them on the body in the stance of `client/soldier.js`

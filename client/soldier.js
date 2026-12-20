@@ -1,14 +1,16 @@
 // The other player, posed from what the server says about them: eye height, aim, scope, speed. The head is placed first,
 // in the sphere that counts as a head shot (shared/hit.js), and the body hangs from it, so the pose can never lie about
-// where to shoot. Bones are flat and unrotated at rest (art/soldier.py), so each one is simply put where it belongs.
+// where to shoot. The steps are recorded ones (gait.js): the legs run the way the soldier moves, the chest faces where they aim. Bones are flat and unrotated at rest (art/soldier.py), so each one is simply put where it belongs.
 import * as THREE from 'three';
 import { MOVE } from '../shared/config.js';
+import { gait, stride } from './gait.js';
 import { handPoses } from './rifle.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), X = V(1, 0, 0), Y = V(0, 1, 0);
 const rot = (x, y = 0, z = 0) => Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), mix = (a, b, k) => a + (b - a) * k, sat = (v) => Math.max(0, Math.min(1, v));
-const smooth = (v) => { const k = sat(v); return k * k * (3 - 2 * k); };
+const toward = (a, b, by) => a + Math.max(-by, Math.min(by, b - a)), smooth = (v) => { const k = sat(v); return k * k * (3 - 2 * k); };
 const basis = (dir, pole) => { const p = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize(); return new THREE.Matrix4().makeBasis(dir, p, dir.clone().cross(p)); };
+const SOLE = [[0.07, -0.085], [-0.13, -0.095], [-0.205, -0.07]];    // heel, ball and toe of the boot from the ankle: back, up
 const FLAT = rot(0, 0, 0.35).multiply(rot(Math.PI / 2)).multiply(rot(0, 0, Math.PI / 2));   // a dropped rifle, on its side by a body on its back
 
 export class Soldier {
@@ -38,7 +40,7 @@ export class Soldier {
 
   hold(rifle) { this.hands = this.grips[rifle]; for (const [n, o] of Object.entries(this.guns)) o.visible = n === rifle; }
 
-  reset() { this.fall = 0; this.phase = Math.random(); this.v = V(); this.air = 0; this.run = 0; this.slide = 0; this.was = null; }
+  reset() { this.fall = 0; this.phase = Math.random(); this.v = V(); this.air = 0; this.run = 0; this.slide = 0; this.go = 0; this.way = 0; this.turning = 0; this.back = false; this.rev = 0; this.ads = 0; this.base = null; this.was = null; }
 
   put(name, p, q) { const b = this.b[name]; b.position.copy(p); b.quaternion.copy(q); }
 
@@ -57,40 +59,52 @@ export class Soldier {
     if (!this.was || this.was.distanceTo(at) > 2 || (this.fall > 0 && !s.dead)) { this.reset(); this.was = at.clone(); }
     if (dt > 0) this.v.lerp(at.clone().sub(this.was).divideScalar(dt), 1 - Math.exp(-dt * 14));
     this.was = at;
-    g.position.copy(at); g.rotation.y = s.yaw;
+    g.position.copy(at); g.rotation.y = s.yaw; this.ads = Math.max(s.ads, this.ads - dt * 8);        // a hit throws you off the scope at once; the arms need a moment
     const v = this.v.clone().applyAxisAngle(Y, -s.yaw), speed = Math.hypot(v.x, v.z), ease = 1 - Math.exp(-dt * 12);
     const flying = s.ground === undefined ? Math.abs(v.y) > 1.5 : !s.ground, sliding = !flying && s.eye < (MOVE.crouchEye + MOVE.slideEye) / 2 + 0.02 && speed > 2.5;
-    this.air = mix(this.air, flying ? 1 : 0, ease); this.slide = mix(this.slide, sliding ? 1 : 0, ease);
-    this.run = mix(this.run, s.dead ? 0 : sat((speed - MOVE.walk * 1.06) / (MOVE.sprint - MOVE.walk) * 1.6) * (1 - s.ads), ease);
+    const { ads } = this; this.air = mix(this.air, flying ? 1 : 0, ease); this.slide = toward(this.slide, sliding ? 1 : 0, dt * 5);
+    this.run = mix(this.run, s.dead ? 0 : sat((speed - MOVE.walk * 1.06) / (MOVE.sprint - MOVE.walk) * 1.6) * (1 - ads), ease);
     this.fall = s.dead ? Math.min(1, this.fall + dt * 1.9) : 0;
-    const { air, slide, run } = this, limp = smooth(this.fall * 1.5), low = sat((MOVE.eye - s.eye) / (MOVE.eye - MOVE.crouchEye)), r = this.rest, pitch = s.pitch * (1 - limp);
+    const { air, run } = this, slide = smooth(this.slide), limp = smooth(this.fall * 1.5), low = sat((MOVE.eye - s.eye) / (MOVE.eye - MOVE.crouchEye)), r = this.rest, pitch = s.pitch * (1 - limp);
 
-    // trunk, from the head down
-    const lean = mix(0.10 + low * 0.62 + run * 0.20, -0.62, slide) * (1 - limp * 0.7), twist = mix(-0.52, -0.16, Math.max(run, limp)), hang = (q, a, b) => r[a].clone().sub(r[b]).applyQuaternion(q);
-    const chestQ = rot(-lean + pitch * 0.38).multiply(rot(0, twist)), turn = speed > 0.4 && !sliding ? Math.max(-0.5, Math.min(0.5, Math.atan2(-v.x, Math.abs(v.z) + 0.6))) : 0;
-    const hipsQ = rot(-lean * (slide > 0.5 ? 1.35 : 0.35)).multiply(rot(0, twist * 0.5 + turn * 0.4)), spineQ = hipsQ.clone().slerp(chestQ, 0.5), headQ = rot(pitch * 0.85 - limp * 0.35);
+    // which way the legs go, against where the chest points: up to a right angle they turn and run there, past it they step backwards
+    const heading = Math.atan2(-v.x, -v.z), slow = sat((speed - 0.3) / 0.9) * (1 - air) * (1 - slide) * (1 - limp); this.go = mix(this.go, slow, ease);
+    if (speed > 0.6) { if (Math.abs(heading) > 1.95) this.back = true; else if (Math.abs(heading) < 1.35) this.back = false; let way = heading - (this.back ? Math.PI * Math.sign(heading) : 0); if (this.go < 0.1) { this.way = way; this.turning = 0; } const t = Math.min(dt, 0.05); this.turning += ((way - this.way) * 320 - this.turning * 34) * t; this.way += this.turning * t; }
+    this.rev = toward(this.rev, this.back ? 1 : 0, dt * 5);
+    const { go, way } = this, rev = smooth(this.rev), fly = smooth(air), creep = Math.max(ads, sat(low * 1.6), rev * 0.45), short = 1 - low * 0.28, leg = this.size.thigh + this.size.shin, side = Math.abs(Math.sin(way));
+    this.phase = (this.phase + (1 - rev * 2) * speed * dt / (stride(speed, creep) * short * leg) + 1) % 1;
+    const step = gait(speed, this.phase, creep), steady = 1 - ads * 0.8, sway = go * steady * (1 - low * 0.4);
+
+    // trunk, from the head down. The head stays put, so the spine takes up what the hips rise and fall
+    const push = go * mix(sat(speed / MOVE.walk) * 0.09 * Math.cos(way), -0.05, rev) * (1 - low), lean = mix(0.10 + low * 0.62 + run * 0.17 + push, -0.62, slide) * (1 - limp * 0.7) + (step.cp - 0.14) * 0.8 * sway * run, twist = mix(mix(-0.52, -0.40, go * (1 - ads)), -0.10, Math.max(run, limp)), hang = (q, a, b) => r[a].clone().sub(r[b]).applyQuaternion(q);
+    const chestQ = rot(-lean + pitch * 0.38, 0, go * 0.07 * Math.sin(way) * (1 - rev * 2) - step.cr * sway * 0.8).multiply(rot(0, twist + step.cy * sway * mix(0.45, 0.95, run)));
+    const hipsQ = rot(0, mix(twist * 0.5, way * 0.62 + step.hy * mix(0.6, 1, run) - run * 0.05, go), 0).multiply(rot(-lean * (slide > 0.5 ? 1.35 : mix(0.35, 0.6, run)), 0, -step.hr * go * 0.8)), spineQ = hipsQ.clone().slerp(chestQ, 0.5), headQ = rot(pitch * 0.85 - limp * 0.35);
     const head = V(0, s.eye - MOVE.eye + r.head.y, 0), chest = head.clone().sub(hang(chestQ, 'head', 'chest')), spine = chest.clone().sub(hang(spineQ, 'chest', 'spine')), hips = spine.clone().sub(hang(hipsQ, 'spine', 'hips'));
-    hips.y = Math.max(hips.y, 0.17);
+    const drop = go * (1 - low) * (r.footR.y + (0.968 - ads * 0.012 + step.bob * 0.75) * leg - 0.006 - hips.y), sideways = step.side * leg * go * 0.8;
+    hips.y = Math.max(hips.y + drop + low * go * step.bob * leg * 0.5, 0.17); spine.y += drop * 0.72; chest.y += drop * 0.44;
+    hips.x += sideways * Math.cos(way); hips.z -= sideways * Math.sin(way); spine.x += sideways * 0.5 * Math.cos(way);
     this.put('head', head, headQ); this.put('chest', chest, chestQ); this.put('spine', spine, spineQ); this.put('hips', hips, hipsQ);
 
-    // legs: planted when still, a stride that covers the ground when moving, tucked in the air, one leg out in a slide
-    const go = sat(speed / 1.2) * (1 - air) * (1 - slide), stride = mix(0.95, 2.1, sat(speed / MOVE.sprint)) * (1 - low * 0.25), dir = speed > 0.05 ? V(v.x / speed, 0, v.z / speed) : V(0, 0, -1);
-    this.phase = (this.phase + speed * dt / (stride * 1.0)) % 1;
+    const base = V(hips.x, 0, hips.z); this.base = this.base ? this.base.lerp(base, 1 - Math.exp(-dt * 5)) : base;      // the feet follow where the hips are on average, or they would slide with every sway
+
+    // legs: planted when still, recorded steps when moving, tucked in the air, one leg out in a slide
+    const turn = way * 0.85, ahead = V(-Math.sin(way), 0, -Math.cos(way)), across = V(Math.cos(way * 0.8), 0, -Math.sin(way * 0.8)), under = low * 0.25;
     for (const [n, sgn] of [['L', -1], ['R', 1]]) {
-      const u = (this.phase + (sgn > 0 ? 0.5 : 0)) % 1, swing = u > 0.5, t = swing ? (u - 0.5) * 2 : u * 2, along = swing ? -1 + 2 * smooth(t) : 1 - 2 * t, lift = swing ? Math.sin(Math.PI * t) * mix(0.07, 0.26, sat(speed / MOVE.sprint)) : 0;
-      const still = V(sgn * (0.12 + low * 0.05), 0, sgn * (0.17 + low * 0.12) + 0.02), walk = dir.clone().multiplyScalar(along * stride * 0.25).add(V(sgn * 0.085, lift, 0.04));
-      const p = still.lerp(walk, go).lerp(sgn < 0 ? V(-0.12, 0.34, -0.16) : V(0.13, 0.16, 0.24), air).lerp(sgn < 0 ? V(-0.09, 0.03, hips.z - 0.80) : V(0.15, 0.02, hips.z - 0.30), slide).lerp(V(sgn * 0.16, 0.0, 0.05), limp);
-      p.y += r.footR.y;
-      const hip = hips.clone().add(hang(hipsQ, `thigh${n}`, 'hips')), pole = V(sgn * (0.22 + low * 0.35 + limp * 0.4), slide * (sgn > 0 ? 1.2 : 0.3), -1);
+      const f = step[n], lift = (1 - rev * 0.3) * (1 - low * 0.25), tip = f.toe * (1 - rev * 0.25) * go * (1 - low * 0.3), still = V(sgn * (0.12 + low * 0.05), 0, sgn * (0.17 + low * 0.12) + 0.02);
+      const walk = V(this.base.x, 0, this.base.z - under).addScaledVector(ahead, f.z * leg * short).addScaledVector(across, sgn * (f.x * leg * (1 - run * 0.2) + 0.035 + low * 0.06 + side * 0.02)); walk.y = f.y * leg * lift * (1 - smooth(slide * 2.5));
+      const p = still.lerp(walk, go).lerp(sgn < 0 ? V(-0.12, 0.34, -0.16) : V(0.13, 0.16, 0.24), fly).lerp(sgn < 0 ? V(-0.09, 0.03, hips.z - 0.80) : V(0.15, 0.02, hips.z - 0.30), slide).lerp(V(sgn * 0.16, 0.0, 0.05), limp);
+      const toe = tip - fly * 0.45 + slide * (sgn < 0 ? 0.85 : 0.1) - limp * 0.5;
+      p.y = Math.max(p.y + r.footR.y, go * Math.max(...SOLE.map(([z, y]) => z * Math.sin(toe) - y * Math.cos(toe))));      // the boot rolls over its toe, not through the floor
+      const hip = hips.clone().add(hang(hipsQ, `thigh${n}`, 'hips')), right = V(Math.cos(turn * go), 0, -Math.sin(turn * go)), pole = right.clone().cross(p.clone().sub(hip).normalize()).addScaledVector(right, sgn * (0.22 + low * 0.35 + limp * 0.4) * (1 - go * 0.55));      // knees point ahead of a leg that hangs, up from one stretched out
       const end = this.reach(`thigh${n}`, `shin${n}`, hip, p, this.size.thigh, this.size.shin, pole);
-      const toe = mix(0, swing ? -0.75 * (1 - t) + 0.25 * t : 0.22 * (1 - t * 2) - (t > 0.75 ? (t - 0.75) * 1.6 : 0), go * sat(speed / 4)) - air * 0.45 + slide * (sgn < 0 ? 0.85 : 0.1) - limp * 0.5;
-      this.put(`foot${n}`, end, rot(toe, sgn < 0 ? 0.10 : -0.42 * (1 - go)));
+      this.put(`foot${n}`, end, rot(toe, mix(sgn < 0 ? 0.10 : -0.42, turn - sgn * 0.08, go)));
     }
 
-    // rifle: at the eye, at the hip, or across the body when running; dropped when dead
-    const eye = V(0.028, s.eye + 0.01, 0), up = rot(pitch), aimed = { q: up, p: eye.clone().add(V(0, -0.085, -0.245).applyQuaternion(up)) };
-    const hipQ = rot(pitch * 0.92 - 0.05, 0.10, -0.06), ready = { q: hipQ, p: V(0.085, s.eye - 0.30, 0).add(V(0, 0, -0.33).applyQuaternion(hipQ)) }, carry = { q: rot(-0.30, 0.95, 0.25), p: V(0.06, s.eye - 0.40, -0.27) };
-    const gq = ready.q.clone().slerp(aimed.q, s.ads).slerp(carry.q, run).slerp(FLAT, limp), gp = ready.p.clone().lerp(aimed.p, s.ads).lerp(carry.p, run).lerp(V(0.52, s.eye - 0.70, 0.19), limp);
+    // rifle: at the eye, at the hip, or across the chest when running, where it swings with the shoulders; dropped when dead
+    const eye = V(0.028, s.eye + 0.01, 0), up = rot(pitch), aimed = { q: up, p: eye.clone().add(V(0, -0.085, -0.245).applyQuaternion(up)) }, beat = step.bob * leg * sway, tuck = go * (1 - ads);
+    const hipQ = rot(pitch * 0.92 - 0.05 - tuck * 0.07 - beat * 0.5, 0.10 + step.cy * sway * 0.3, -0.06 - step.cr * sway * 0.5), ready = { q: hipQ, p: V(0.085 + step.side * sway * 0.4, s.eye - 0.30 - tuck * 0.015 + beat * 0.35, 0).add(V(0, 0, -0.33 + tuck * 0.05).applyQuaternion(hipQ)) };
+    const swing = rot(0, step.cy * sway * 0.9, -step.cr * sway), carry = { q: swing.clone().multiply(rot(0.42, 1.12, 0.10)), p: V(0.03, s.eye - 0.41 + beat * 0.5, -0.235).applyQuaternion(rot(0, step.cy * sway * 0.6)) };
+    const gq = ready.q.clone().slerp(aimed.q, ads).slerp(carry.q, run * (1 - slide)).slerp(FLAT, limp), gp = ready.p.clone().lerp(aimed.p, ads).lerp(carry.p, run * (1 - slide)).lerp(V(0.52, s.eye - 0.70, 0.19), limp);
     this.gun.position.copy(gp); this.gun.quaternion.copy(gq);
 
     // arms go wherever the rifle needs the hands

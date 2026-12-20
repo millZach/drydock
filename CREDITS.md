@@ -22,6 +22,10 @@ The body inside the soldier's clothes, and the part of the face you can see, sta
 cut and draped on it, and the kit is modeled on top, by the scripts in `art/`. Glove, cloth, paint and metal on the rifle and the soldier are
 computed in the shader, with no scans.
 
+The way soldiers walk and run is averaged from the [Carnegie Mellon motion capture database](http://mocap.cs.cmu.edu),
+free for any use, in Bruce Hahne's BVH conversion. The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
 Names are checked with [obscenity](https://github.com/jo3-l/obscenity) and models are packed with
 [meshoptimizer](https://github.com/zeux/meshoptimizer), both under the MIT licence.
 

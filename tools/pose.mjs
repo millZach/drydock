@@ -9,7 +9,7 @@ try {
   const { Soldier } = await vite.ssrLoadModule('/client/soldier.js');
   const s = new Soldier(model, null, { id: 0 }, Object.keys(model.at)[0]), out = {};
   for (const [name, state] of Object.entries({ bind: { ads: 0.5 }, ready: { ads: 0 }, aim: { ads: 1 } })) {
-    for (let i = 0; i < 3; i++) s.update({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, dead: false, ground: true, ...state }, 1 / 60);
+    s.reset(); for (let i = 0; i < 3; i++) s.update({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, dead: false, ground: true, ...state }, 1 / 60);
     out[name] = { ...Object.fromEntries(Object.entries(s.b).map(([n, b]) => [n, { p: b.position.toArray(), q: b.quaternion.toArray() }])), gun: { p: s.gun.position.toArray(), q: s.gun.quaternion.toArray() } };
   }
   writeFileSync(to, JSON.stringify(out));
