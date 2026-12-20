@@ -6,13 +6,16 @@ import { Daylight, SUN, U } from './light.js';
 import { Effects } from './fx.js';
 import { Frame } from './frame.js';
 import { loadModel } from './model.js';
-import { loadAtlas, loadSteps, loadSurfaces, maps, sharpen, surfaceMaterial } from './surface.js';
+import { plainMesh } from './plain.js';
+import { loadAtlas, loadNoise, loadSteps, loadSurfaces, maps, sharpen, surfaceMaterial } from './surface.js';
 import { makeSea } from './sea.js';
 import { gearMaterial } from './gear.js';
 import { Rifle } from './rifle.js';
 import { Soldier } from './soldier.js';
 
-const MODELS = ['shell', 'ship', 'crane', 'props', 'yard'];
+const MODELS = { dock: ['shell', 'ship', 'crane', 'props', 'yard'] };         // a map without any is drawn plain
+const box = (a, b) => new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b));
+const DOCK = { near: box([-42, -1, -30], [42, 22, 30]), far: box([-190, 0, -150], [190, 40, 150]), people: box([-37, 0, -23], [37, 13, 23]) };
 /** Textures and shadow size are read once, at load. The rest can change while playing. */
 export const QUALITY = {
   high: { textures: 2048, shadow: 8192, samples: 4, ao: true, scale: 1 },
@@ -40,15 +43,20 @@ export class View {
   }
 
   /** Fetch and prepare everything. onStep gets how much is done, 0 to 1. */
-  async load(onStep = () => {}) {
-    const total = loadSteps + MODELS.length + 7; let done = 0;
+  async load(map, onStep = () => {}) {
+    const names = MODELS[map.id] ?? [], total = names.length ? loadSteps + names.length + 7 : 6; let done = 0;
     const step = (v) => { onStep(Math.min(1, ++done / total)); return v; }, r = this.renderer, scene = this.scene;
+    loadNoise();
     const [models] = await Promise.all([
-      Promise.all(MODELS.map((m) => loadModel(m).then(step))), loadSurfaces(r, this.q.textures === 2048, step),
-      loadAtlas(r).then(step), this.day.sky(scene).then(step), this.day.load('dock').then(step),
+      Promise.all(names.map((m) => loadModel(m).then(step))), names.length && loadSurfaces(r, this.q.textures === 2048, step),
+      loadAtlas(r).then(step), this.day.sky(scene).then(step), names.length && this.day.load(map.id).then(step),
     ]);
-    const mat = surfaceMaterial(), paint = surfaceMaterial({ decal: true });
-    MODELS.forEach((name, i) => {
+    const mat = surfaceMaterial(), paint = surfaceMaterial({ decal: true }); let reach = DOCK;
+    if (!names.length) {
+      const o = plainMesh(map), all = o.geometry.boundingBox, { x, z } = map.grid; scene.add(o); this.solid.push(o.geometry);
+      reach = { near: all, far: all, people: box([-x - 1, all.min.y, -z - 1], [x + 1, all.max.y + 4, z + 1]) };
+    }
+    names.forEach((name, i) => {
       for (const { geometry, decal } of models[i].meshes) {
         const o = new THREE.Mesh(geometry, decal ? paint : mat); o.matrixAutoUpdate = false;
         if (decal) o.layers.set(1); else if (name !== 'yard') this.solid.push(geometry);
@@ -61,7 +69,7 @@ export class View {
     this.fx = new Effects(scene, maps.noise3);
     [this.soldier] = await Promise.all([loadModel('soldier').then(step), this.rifle.load(this.carry).then(step)]);
     this.worn = gearMaterial({ contact: true }); this.rifle.light(this.day, scene.environment);
-    this.day.castStatic(scene, new THREE.Box3(new THREE.Vector3(-42, -1, -30), new THREE.Vector3(42, 22, 30)), this.q.shadow);
+    this.day.castStatic(scene, reach, this.q.shadow);
     step();
     // build every shader now, not on the first frame that needs it
     this.drawPlayer(0, { x: 0, y: 0, z: 12, yaw: 0, pitch: 0, eye: 1.62, ads: 0 }, 0); this.camera.layers.enable(1);
@@ -69,7 +77,7 @@ export class View {
     this.warm();
     step();
     this.index();
-    this.sharp = this.q.textures === 2048 ? sharpen(r, () => this.idle()).then(() => true, (e) => { console.error(e); return false; }) : Promise.resolve(true);
+    this.sharp = names.length && this.q.textures === 2048 ? sharpen(r, () => this.idle()).then(() => true, (e) => { console.error(e); return false; }) : Promise.resolve(true);
   }
 
   /** Draw one of everything behind the loading screen. The driver finishes a shader the first time it draws with it, and that

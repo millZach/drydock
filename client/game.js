@@ -18,6 +18,8 @@ export class Game {
     this.live = false;              // false while a menu is open: the world runs, your hands don't
     this.assist = new Assist();
     this.orbit = 0;
+    // round the edge of the map, above every roof. The dock's crane may stick out
+    this.high = world.map.id === 'dock' ? 15.5 : 4 + Math.max(...world.map.solids.filter((s) => s.mat !== 'bound').flatMap((s) => (s.kind === 'mesh' ? s.tris.map((v) => v[1]) : s.kind === 'box' ? s.y + s.h : s.y1)));
     this.onRound = () => {};        // practice is over: who won
     this.reset(world.map.spawns[0][1]);
   }
@@ -297,7 +299,7 @@ export class Game {
 
   flyover(dt) {
     this.orbit += dt * 0.035;
-    const a = this.orbit + 0.6, pos = [Math.cos(a) * 33, 15.5, Math.sin(a) * 20];
+    const a = this.orbit + 0.6, { x, z } = this.world.map.grid, pos = [Math.cos(a) * (x - 2.5), this.high, Math.sin(a) * (z - 1.5)];
     this.view.aim(pos, Math.atan2(pos[0], pos[2]), -0.34, 0, View.vfov(80));
     this.view.render(dt, false);
   }

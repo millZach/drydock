@@ -24,7 +24,7 @@ function makeTable() {
 }
 
 /** Tiling 3D noise: several octaves in r and, unrelated, in g. Mean 0.5, most values within 0.2 to 0.8. */
-function makeNoise(n = 64) {
+export function loadNoise(n = 64) {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const out = new Uint8Array(n ** 3 * 2);
   for (let c = 0; c < 2; c++) {
@@ -42,9 +42,8 @@ function makeNoise(n = 64) {
     const m = sum.reduce((a, b) => a + b) / sum.length, sd = Math.sqrt(sum.reduce((a, b) => a + (b - m) ** 2, 0) / sum.length);
     for (let i = 0; i < sum.length; i++) out[i * 2 + c] = Math.max(0, Math.min(255, Math.round((0.5 + (sum[i] - m) / sd * 0.16) * 255)));
   }
-  const t = new THREE.Data3DTexture(out, n, n, n);
+  const t = maps.noise3.value = new THREE.Data3DTexture(out, n, n, n);
   t.format = THREE.RGFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
-  return t;
 }
 
 export const loadSteps = SETS.length * 2;
@@ -57,7 +56,6 @@ const size = (t) => t.image.width, pause = (ms) => new Promise((go) => setTimeou
  */
 export async function loadSurfaces(renderer, full, onStep = () => {}) {
   maps.table.value = makeTable();
-  maps.noise3.value = makeNoise();
   const gl = renderer.getContext(), n = full ? 2048 : 1024, level = full ? 1 : 0;
   for (const [map, space] of [[maps.colorMap, THREE.SRGBColorSpace], [maps.shapeMap, THREE.NoColorSpace]]) {
     const t = map.value = new THREE.DataArrayTexture(null, n, n, SETS.length);
