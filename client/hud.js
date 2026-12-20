@@ -4,15 +4,23 @@ import { GUN, LIFE } from '../shared/config.js';
 const $ = (id) => document.getElementById(id);
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+const COLUMNS = [['Kills', 'k'], ['Deaths', 'd'], ['Headshots', 'h'], ['Assists', 'a'], ['Shots', 's'], ['Hit', 'hit']];
+/** A scoreboard from Game.table(). Columns nobody has a number for are left out. */
+export function scores(el, rows) {
+  const cols = COLUMNS.filter(([, k]) => rows[0][k] !== undefined), cell = (tag, v) => Object.assign(document.createElement(tag), { textContent: v });
+  const line = (tag, cells, me) => { const tr = document.createElement('tr'); if (me) tr.className = 'me'; tr.append(...cells.map((c) => cell(tag, c))); return tr; };
+  el.replaceChildren(line('th', ['', ...cols.map(([n]) => n)]), ...rows.map((r) => line('td', [r.name, ...cols.map(([, k]) => r[k])], r.me)));
+}
+
 export class Hud {
   constructor() {
-    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net'].map(k => [k, $(k)]));
+    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net', 'my-k', 'my-d', 'my-h', 'my-a', 'board', 'board-title', 'board-rows'].map(k => [k, $(k)]));
     this.was = {};
     this.mark = 0; this.noteT = 0; this.bannerT = 0;
   }
 
   text(k, v) { if (this.was[k] !== v) { this.was[k] = v; this.el[k].textContent = v; } }
-  show(on) { this.el.hud.hidden = !on; if (!on) { this.el.scope.style.opacity = 0; this.el.hurt.style.opacity = 0; } }
+  show(on) { this.el.hud.hidden = !on; this.el.feed.replaceChildren(); if (!on) { this.el.scope.style.opacity = 0; this.el.hurt.style.opacity = 0; } }
 
   banner(v, secs = 2) { this.text('banner', v); this.bannerT = secs; }
   note(v, secs = 2) { this.text('note', v); this.noteT = secs; }
@@ -30,7 +38,10 @@ export class Hud {
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.text('banner', '');
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.text('note', '');
     this.text('me', s.me); this.text('pts', s.pts); this.text('them', s.them);
-    this.text('clock', s.left === null ? s.sub : clock(s.left));
+    this.text('clock', s.left === null ? s.sub : `${s.sub}, ${clock(s.left)} left`);
+    for (const k of ['k', 'd', 'h', 'a']) this.text(`my-${k}`, s.mine[k] ?? ''); e['my-a'].parentElement.hidden = s.mine.a === undefined;
+    e.hud.classList.toggle('reading', !!s.table); e.board.hidden = !s.table;
+    if (s.table) { const now = JSON.stringify(s.table); this.text('board-title', s.sub); if (this.shown !== now) { this.shown = now; scores(e['board-rows'], s.table); } }
     this.text('net', s.net);
 
     const p = s.p, on = Math.max(0, Math.min(1, (p.ads - 0.6) / 0.25));

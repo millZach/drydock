@@ -16,7 +16,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); }, FROM = arg('from', 1), FIGHTS = arg('fights', 300), SECONDS = arg('seconds', 60), TAKE = arg('take', 12) * 60;
   const world = new World(), best = [];
   for (let seed = FROM; seed < FROM + FIGHTS; seed++) {
-    const g = new Skirmish(world, { rnd: dice(seed) }), y = haunt(g), log = []; let targets = g.bots.map((b) => g.seen(b, 0)), mine = [];
+    const g = new Skirmish(world, { rnd: dice(seed), limit: Infinity }), y = haunt(g), log = []; let targets = g.bots.map((b) => g.seen(b, 0)), mine = [];
     for (let n = 0; n < SECONDS * 60; n++) {
       const cmd = will(g, n), ev = stepPlayer(y.p, cmd ?? { s: 0, b: 0, mx: 0, mz: 0, yaw: y.yaw, pitch: y.pitch }, world), row = { n }; mine = [];
       if (ev.shot) { g.out = []; g.shoot(y, ev.shot, targets); mine = g.out; row.shot = 1; }

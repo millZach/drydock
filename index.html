@@ -30,9 +30,11 @@
   <div id="banner"></div>
   <div id="note"></div>
   <div id="feed"></div>
+  <div id="mine"><span><b id="my-k"></b>Kills</span><span><b id="my-d"></b>Deaths</span><span><b id="my-h"></b>Headshots</span><span><b id="my-a"></b>Assists</span></div>
   <div id="life"><div><i id="hp"></i></div><div class="breath"><i id="breath"></i></div></div>
   <div id="ammo"></div>
   <div id="net"></div>
+  <div id="board" hidden><h2 id="board-title"></h2><table id="board-rows" class="scores"></table></div>
 </div>
 
 <main id="menu">
@@ -80,7 +82,7 @@
   <section class="panel" id="p-over" hidden>
     <h2 id="over-title"></h2>
     <p class="sub" id="over-sub"></p>
-    <table id="over-stats"></table>
+    <table id="over-stats" class="scores"></table>
     <button id="again" class="main">Rematch</button>
     <button class="to-lobby">Back to lobby</button>
   </section>
@@ -104,6 +106,7 @@
         <tr><td>Jump</td><td>Space</td><td>A</td></tr>
         <tr><td>Crouch</td><td>C or Ctrl, hold</td><td>B</td></tr>
         <tr><td>Reload</td><td>R</td><td>X</td></tr>
+        <tr><td>Everyone's scores</td><td>Tab, hold</td><td>View, hold</td></tr>
         <tr class="new"><td>Slide</td><td>Crouch while sprinting</td><td>B while sprinting</td></tr>
         <tr class="new"><td>Recoil jump</td><td colspan="2">Shoot while in the air. Aim down to go up.</td></tr>
       </tbody>

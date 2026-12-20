@@ -33,6 +33,7 @@ try {
   for (const p of [a, b]) await until(p, () => drydock.screen === 'over');
   await shot(a, '20-won'); await shot(b, '21-lost');
   check(await get(b, () => document.getElementById('over-title').textContent) === 'You lost', 'the loser is told so');
+  const rows = await get(b, () => [...document.querySelectorAll('#over-stats tr')].map((r) => [...r.children].map((c) => c.textContent).join(' '))); check(rows[0] === ' Kills Deaths Headshots Shots Hit' && rows[1].startsWith('Rook 10 0 10 ') && rows[2].startsWith('Kestrel 0 10 0 '), `the result: ${rows.slice(1).join(', ')}`);
   await a.click('#again');
   await until(b, () => /wants a rematch/.test(document.getElementById('over-sub').textContent));
   await b.click('#again');

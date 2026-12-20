@@ -88,7 +88,7 @@ test('respawns: out of sight, not close, and never the same few places', () => {
 });
 
 test('bots: they roam, fight each other and you, miss sometimes, and come back somewhere new', () => {
-  const g = new Skirmish(world, { rnd: dice(11) }), been = g.bots.map(() => new Set()), back = new Set(), idle = g.bots.map(() => 0); let shots = 0, hits = 0, among = 0, you = 0, longest = 0;
+  const g = new Skirmish(world, { rnd: dice(11), limit: Infinity }), been = g.bots.map(() => new Set()), back = new Set(), idle = g.bots.map(() => 0); let shots = 0, hits = 0, among = 0, you = 0, longest = 0;
   for (let i = 0; i < 240 * TICK; i++) {
     for (const e of g.step()) {
       if (e.shot) { shots++; if (e.shot.hit) hits++; }
@@ -100,6 +100,19 @@ test('bots: they roam, fight each other and you, miss sometimes, and come back s
   assert.ok(among > 25, `${among} bots shot by bots in four minutes`); assert.ok(you > 2, `a player who stands still died ${you} times`);
   assert.ok(hits / shots > 0.3 && hits / shots < 0.75, `${hits} of ${shots} shots hit`);
   assert.ok(been.every((s) => s.size > 100), `places visited: ${been.map((s) => s.size)}`); assert.ok(back.size > 30, `${back.size} respawn places`); assert.ok(longest < 7, `one stood still for ${longest.toFixed(1)} s`);
+});
+
+test('practice: kills, deaths, headshots and assists are counted, and it ends at the limit', () => {
+  const g = new Skirmish(world, { rnd: dice(3), limit: 2 }), [x, y, z] = g.bots, you = g.you; g.still = true;
+  /** by hits who from 4 m away, in the head or the chest */
+  const hit = (by, who, head) => { for (const f of g.all) f.p.y = f === by || f === who ? 0 : -40; Object.assign(by.p, { x: 24, z: 6.2, eye: 1.62 }); Object.assign(who.p, { x: 20, z: 6.2, eye: 1.62 }); g.out = []; const o = [24, 1.62, 6.2], y = head ? who.p.eye + 0.05 : 1.1, l = Math.hypot(4, y - 1.62); g.shoot(by, { o, d: [-4 / l, (y - 1.62) / l, 0] }); return g.out; };
+  const again = (f) => { f.p.dead = 0; f.p.hp = 100; }, tally = (f) => [f.kills, f.deaths, f.heads, f.assists];
+  hit(you, x, false); assert.deepEqual(tally(you), [0, 0, 0, 0]);
+  const out = hit(y, x, false); assert.deepEqual(out.find((e) => e.kill).kill.assists, [you]); assert.deepEqual(tally(you), [0, 0, 0, 1], 'you wounded, somebody else finished'); assert.deepEqual(tally(y), [1, 0, 0, 0]); assert.deepEqual(tally(x), [0, 1, 0, 0]);
+  again(x); hit(you, x, false); x.p.hp = 100; hit(z, x, true); assert.deepEqual(tally(you), [0, 0, 0, 1], 'healed since: no assist'); assert.deepEqual(tally(z), [1, 0, 1, 0], 'a headshot');
+  again(x); hit(you, x, false); hit(you, x, false); assert.deepEqual(tally(you), [1, 0, 0, 1], 'your own two shots are a kill, not an assist'); assert.equal(g.winner, null);
+  again(x); const end = hit(you, x, true); assert.equal(end.at(-1).over, you); assert.equal(g.winner, you); assert.equal(g.ranking()[0], you);
+  again(x); hit(z, x, true); assert.deepEqual(tally(z), [1, 0, 1, 0], 'nothing counts after the end'); g.still = false; assert.deepEqual(g.step(), []);
 });
 
 test('speeds and jump height', () => {

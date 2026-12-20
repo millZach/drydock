@@ -26,6 +26,7 @@ try {
   const y = await get(a, () => drydock.game.yaw);
   await stick(0, 0, 1, 0); await until(a, (y) => drydock.game.yaw < y - 0.3, y); await stick(0, 0, 0, 0);
   check(true, 'right stick turns');
+  await press(8, true); await until(a, () => !document.getElementById('board').hidden); await press(8, false); await until(a, () => document.getElementById('board').hidden); check(true, 'View shows the scores');
 
   // stand where a bot is in the open, look a little beside it, then scope in
   await get(a, () => { const b = drydock.game.bots.bots[1]; Object.assign(b.p, { x: 14, y: 0, z: 6.4 }); b.was = { ...b.p }; });

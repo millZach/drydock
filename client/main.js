@@ -2,7 +2,7 @@
 import { World } from '../shared/world.js';
 import { View } from './view.js';
 import { Input, PAD } from './input.js';
-import { Hud } from './hud.js';
+import { Hud, scores } from './hud.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { Game } from './game.js';
@@ -81,7 +81,7 @@ const room = {
   closed() { lobby.closed(); },
   close() {
     if (place === 'joining') again();
-    else if (screen === 'over') room.rivalGone();
+    else if (screen === 'over' && game.mode === 'match') room.rivalGone();
     else stop('The connection was lost.');
   },
   start(m) { foundAt = 0; place = 'match'; rival = m.names[1 - m.you]; game.start(m); play(); },
@@ -95,9 +95,7 @@ const room = {
     const me = game.side, won = m.winner === me;
     $('over-title').textContent = m.winner < 0 ? 'Draw' : won ? 'You won' : 'You lost';
     $('over-sub').textContent = m.why === 'left' ? `${rival} left the match.` : `${m.score[me]} to ${m.score[1 - me]} against ${rival}`;
-    const acc = (s) => (s.shots ? `${Math.round(s.hits / s.shots * 100)}%` : '0%'), a = m.stats[me], b = m.stats[1 - me];
-    const row = (tag, cells) => { const tr = document.createElement('tr'); for (const c of cells) tr.append(Object.assign(document.createElement(tag), { textContent: c })); return tr; };
-    $('over-stats').replaceChildren(row('th', ['', game.names[me], rival]), row('td', ['Kills', m.score[me], m.score[1 - me]]), row('td', ['Shots fired', a.shots, b.shots]), row('td', ['Shots hit', acc(a), acc(b)]), row('td', ['Headshots', a.heads, b.heads]));
+    game.score = m.score; scores($('over-stats'), game.table().map((r) => { const s = m.stats[r.side]; return { ...r, h: s.heads, s: s.shots, hit: `${Math.round(s.hits / Math.max(1, s.shots) * 100)}%` }; }));
     $('again').disabled = m.why === 'left'; $('again').textContent = 'Rematch';
     hud.show(false);
     show('over');
@@ -109,6 +107,14 @@ const net = new Net(lobby, room);
 const world = new World();
 const game = new Game({ world, view, input, hud, sound, net });
 view.busy = () => game.mode === 'match' && !game.over;
+/** Somebody has enough kills against the bots. */
+game.onRound = (by) => {
+  const all = game.table(), at = ['first', 'second', 'third', 'fourth', 'fifth', 'last'][all.findIndex((r) => r.me)];
+  $('over-title').textContent = by.you ? 'You won' : `${by.name} won`;
+  $('over-sub').textContent = `${by.you ? `First to ${game.limit} kills.` : `You came ${at}.`}${place === 'queue' || place === 'joining' ? ' You are still in the queue.' : place === 'room' ? ' Your friend has not opened the link yet.' : ''}`;
+  scores($('over-stats'), all); $('again').disabled = false; $('again').textContent = 'Play again';
+  hud.show(false); show('over');
+};
 
 // ---- buttons
 const click = (id, fn) => $(id).addEventListener('click', () => { sound.start().then(() => sound.play('click', { gain: 0.4 })); fn(); });
@@ -124,7 +130,7 @@ click('copy', async () => { try { await navigator.clipboard.writeText($('link').
 click('friend-range', practice);
 click('range', practice);
 click('resume', play);
-click('again', () => { net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
+click('again', () => { if (game.mode === 'practice') return practice(); net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
 click('settings-back', () => { save(); show(backTo); });
 for (const b of document.querySelectorAll('.to-settings')) b.addEventListener('click', () => { backTo = screen; show('settings'); });
 for (const b of document.querySelectorAll('.to-lobby')) b.addEventListener('click', toLobby);

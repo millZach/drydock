@@ -19,6 +19,7 @@ export class Game {
     this.live = false;              // false while a menu is open: the world runs, your hands don't
     this.assist = new Assist();
     this.orbit = 0;
+    this.onRound = () => {};        // practice is over: who won
     this.reset(SPAWNS[0][1]);
   }
 
@@ -40,7 +41,7 @@ export class Game {
 
   practice() {
     this.mode = 'practice';
-    const b = this.bots = new Skirmish(this.world); this.reset(b.you.at); b.you.p = this.p;
+    const b = this.bots = new Skirmish(this.world); this.reset(b.you.at); b.you.p = this.p; this.limit = b.limit; this.over = false;
     this.view.clear(); this.view.hidePlayers();
     this.targets = b.bots.map((x) => b.seen(x, 1)); this.strides = b.bots.map(() => 0);
     this.hud.text('note', ''); this.hud.text('banner', '');
@@ -51,10 +52,12 @@ export class Game {
   fight() {
     const g = this.bots, you = g.you; if (!this.live) return;
     you.p = this.p; you.yaw = this.yaw; you.pitch = this.pitch; const ev = [...(this.mine ?? []), ...g.step()]; this.mine = null;
-    for (const { shot, kill, spawn } of ev) {
+    for (const { shot, kill, spawn, over } of ev) {
       if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit);
       if (kill) this.killed(kill.by.name, kill.who.name, kill.head, kill.dist, kill.by.you, kill.who.you);
+      if (kill?.assists.includes(you) && !this.p.dead) this.hud.note('Assist', 1.2);
       if (spawn?.you) this.arrive(spawn.at);
+      if (over) { this.over = true; this.onRound(over); }
     }
   }
 
@@ -64,7 +67,7 @@ export class Game {
     this.reset(m.spawn);
     this.net.resetClock();
     this.view.clear(); this.view.hidePlayers();
-    Object.assign(this, { side: m.you, names: m.names, score: [0, 0], liveAt: m.liveAt, endAt: m.endAt, limit: m.kills, over: false });
+    Object.assign(this, { side: m.you, names: m.names, score: [0, 0], heads: [0, 0], liveAt: m.liveAt, endAt: m.endAt, limit: m.kills, over: false });
     this.hud.text('note', ''); this.hud.text('banner', '');
     this.hud.show(true);
   }
@@ -95,7 +98,7 @@ export class Game {
   struck(end, head) { this.hud.hit(head); this.sound.play(head ? 'hitHead' : 'hit', { gain: 0.8 }); this.view.blood(end); }
 
   onKill(m) {
-    this.score = m.score; const mine = m.by === this.side;
+    this.score = m.score; if (m.head) this.heads[m.by]++; const mine = m.by === this.side;
     this.killed(this.names[m.by], this.names[1 - m.by], m.head, m.dist, mine, !mine);
   }
 
@@ -267,7 +270,7 @@ export class Game {
     this.view.rifle.update(dt, p, { dyaw, dpitch });
     this.sound.listen(pos, yaw, pitch);
     const d = aimDir(yaw, pitch), far = p.ads > 0.6 ? this.world.raycast(...pos, ...d, GUN.range) : null;
-    this.hud.frame(dt, { p, hurt: this.hurt, breath: this.breath, range: far?.dist, ...this.board() });
+    this.hud.frame(dt, { p, hurt: this.hurt, breath: this.breath, range: far?.dist, table: want.board ? this.table() : null, ...this.board() });
     this.view.render(dt, !p.dead && p.ads < 0.85);
   }
 
@@ -279,14 +282,18 @@ export class Game {
     this.sound.play('step', { at: [b.x, b.y, b.z], gain: b.eye < 1.3 ? 0.15 : 0.9, near: 2.5 }); return 0;
   }
 
+  /** Everybody in this fight, best first: kills, deaths, headshots, and assists where somebody could have helped. */
+  table() {
+    if (this.mode === 'practice') return this.bots.ranking().map((f) => ({ name: f.name, me: !!f.you, k: f.kills, d: f.deaths, h: f.heads, a: f.assists }));
+    return [0, 1].map((i) => ({ name: this.names[i], me: i === this.side, side: i, k: this.score[i], d: this.score[1 - i], h: this.heads[i] })).sort((a, b) => b.k - a.k);
+  }
+
   board() {
-    if (this.mode === 'practice') { const y = this.bots.you; return { me: 'Kills', pts: String(y.kills), them: y.deaths === 1 ? '1 death' : `${y.deaths} deaths`, left: null, sub: '', net: '' }; }
+    const all = this.table(), mine = all.find((r) => r.me), rival = all.find((r) => !r.me), sub = `First to ${this.limit}`, both = { mine, me: mine.name, pts: `${mine.k} : ${rival.k}`, them: rival.name };
+    if (this.mode === 'practice') return { ...both, sub, left: null, net: '' };
     const wait = this.liveAt - this.net.serverNow();
     if (wait > 0 && this.net.offset !== null) this.hud.banner(`${Math.ceil(wait / 1000)}`, 0.2);
-    return {
-      me: this.names[this.side], pts: `${this.score[this.side]} : ${this.score[1 - this.side]}`, them: this.names[1 - this.side],
-      left: Math.min(this.endAt - this.net.serverNow(), MATCH.minutes * 60000), sub: '', net: `${Math.round(this.net.rtt)} ms`,
-    };
+    return { ...both, sub, left: Math.min(this.endAt - this.net.serverNow(), MATCH.minutes * 60000), net: `${Math.round(this.net.rtt)} ms` };
   }
 
   flyover(dt) {

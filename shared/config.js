@@ -60,4 +60,7 @@ export const LIFE = { hp: 100, regenDelay: 5, regenRate: 45, respawn: 2.5 };
 
 export const MATCH = { kills: 10, minutes: 8, countdown: 3, rewindMs: 350, eyeTolerance: 0.5 };
 
+/** A round against the bots: about five minutes. */
+export const PRACTICE = { kills: 20 };
+
 export const HITBOX = { headUp: 0.05, headR: 0.155, bodyLow: 0.32, bodyTop: -0.26, bodyR: 0.31 };

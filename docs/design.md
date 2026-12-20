@@ -29,6 +29,10 @@
 - The game is called **Bolt**.
 - No phone play. A phone or tablet gets one sentence. Three designed phone pages, one of them a small game, were offered and turned down.
 - However fast a flick is, all of it counts.
+- Every fight goes to a score that is on screen: a match to 10, practice to 20 (about five minutes, from 24 simulated rounds).
+- Kills, deaths, headshots and assists can be seen while playing: your own all the time, everybody's while Tab (View on a
+  controller) is held and at the end. An assist is a wound on somebody another player then kills before it has healed, so
+  a match, with only two people in it, has none.
 
 ## Open
 

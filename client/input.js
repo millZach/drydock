@@ -2,7 +2,7 @@
 // Pointer lock handling and the stick curve come from doom-town-zombies.
 import { settings } from './settings.js';
 
-const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 };
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 };
 
 function radial(x, y, dead) {
   const m = Math.hypot(x, y);
@@ -122,6 +122,7 @@ export class Input {
       scope: (settings.toggleScope ? this.scopeLatch : this.right) || p[PAD.LT],
       zoom: this.wheel !== 0 || this.pressed.has('KeyQ') || this.padHit[PAD.R3] || this.padHit[PAD.RB],
       reload: has('KeyR') || p[PAD.X],
+      board: has('Tab') || p[PAD.VIEW],
       fire: !!this.click || this.padHit[PAD.RT],
     };
   }

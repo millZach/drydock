@@ -18,11 +18,11 @@ try {
   await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify(q)), { quality: 'high', rifle: opt.rifle ?? 'a', fov: Number(opt.fov ?? 90) });
   await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
   // on an upright screen the scope is as wide as the screen, not as tall
-  await page.addStyleTag({ content: `#menu${opt.hud ? '' : ', #score, #feed, #life, #ammo, #net'} { display: none !important } ${tall ? '#scope { background: radial-gradient(circle at center, transparent 0 45.4vw, rgba(8, 9, 10, .9) 46vw, #08090a 46.6vw) } #scope svg { width: 92vw; height: 92vw } #banner { font-size: 24px }' : ''}` });
+  await page.addStyleTag({ content: `#menu${opt.hud ? '' : ', #score, #feed, #mine, #life, #ammo, #net'} { display: none !important } ${tall ? '#scope { background: radial-gradient(circle at center, transparent 0 45.4vw, rgba(8, 9, 10, .9) 46vw, #08090a 46.6vw) } #scope svg { width: 92vw; height: 92vw } #banner { font-size: 24px }' : ''}` });
   await page.evaluate(`window.ghost = { dice: ${dice}, haunt: ${haunt}, will: ${will} }`);
   await page.evaluate(({ seed, from }) => {
     const g = drydock.game, late = [], wait = window.setTimeout; g.frame = () => {}; g.practice();
-    const sk = g.bots = new g.bots.constructor(g.world, { rnd: ghost.dice(seed) }), y = ghost.haunt(sk); g.reset(y.at); y.p = g.p; g.live = true; let n = 0;
+    const sk = g.bots = new g.bots.constructor(g.world, { rnd: ghost.dice(seed), limit: Infinity }), y = ghost.haunt(sk); g.reset(y.at); y.p = g.p; g.live = true; let n = 0;
     window.setTimeout = (f, ms, ...a) => (ms === 5000 ? late.push({ f, at: n + 300 }) : wait(f, ms, ...a));          // the lines top right leave by the film's clock
     g.targets = sk.bots.map((b) => sk.seen(b, 0));
     window.step = (draw) => {
