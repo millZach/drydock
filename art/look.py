@@ -1,8 +1,9 @@
-"""Blender side of the surfaces in client/maps/dock.json, the daylight, and quick check renders.
+"""Blender side of the surfaces in client/materials.json, the daylight, and quick check renders.
 
     blender -b --factory-startup -P art/look.py -- <module> [--view x,y,z,tx,ty,tz] [--out file.png] [--samples 64] [--size 1280x720] [--lens 35]
 
-<module> is a file in art/ with a build() function. This renders it under the dock's sun and sky.
+<module> is a file in art/ with a build() function, or <module>:<name> for its build_<name>(). It is rendered under the sun
+and sky of its own map.
 """
 import importlib
 import json
@@ -14,11 +15,17 @@ import bpy
 from mathutils import Vector
 
 ART = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(ART))
-SRC, TABLE = ART / 'src', json.loads((ART.parent / 'client' / 'maps' / 'dock.json').read_text(encoding='utf-8'))
-LIGHT = TABLE['light']
-SUN_DIR = Vector(LIGHT['sun']).normalized()               # toward the sun, game axes: 48 degrees up
-SUN_STRENGTH, SKY_STRENGTH = LIGHT['power'], LIGHT['sky']
+sys.path[:0] = [str(ART), str(ART / 'build')]
+import maps  # noqa: E402
+
+SRC, TABLE = ART / 'src', maps.table()
+MAP = 'dock'
+
+
+def use(map_id):
+    """Surfaces and daylight of another map."""
+    global MAP, TABLE
+    MAP, TABLE = map_id, maps.table(map_id)
 
 
 def srgb(h):
@@ -110,20 +117,20 @@ def to_blender(v):
 
 def daylight():
     """Sun as a lamp, sky from the HDRI turned so its own sun sits behind the lamp."""
-    sc = bpy.context.scene
+    sc, light = bpy.context.scene, TABLE['light']
     w = sc.world = bpy.data.worlds.new('sky')
     w.use_nodes = True
     nt = w.node_tree; nt.nodes.clear()
     env, bg, out, m, tc = (nt.nodes.new(t) for t in ('ShaderNodeTexEnvironment', 'ShaderNodeBackground', 'ShaderNodeOutputWorld', 'ShaderNodeMapping', 'ShaderNodeTexCoord'))
-    env.image = bpy.data.images.load(str(SRC / 'sky.hdr'), check_existing=True)
-    d = to_blender(SUN_DIR)
+    env.image = bpy.data.images.load(str(maps.sky(MAP)), check_existing=True)
+    d = to_blender(Vector(light['sun']).normalized())
     m.inputs['Rotation'].default_value = (0, 0, sky_turn() - math.atan2(d.y, d.x))
     nt.links.new(tc.outputs['Generated'], m.inputs[0]); nt.links.new(m.outputs[0], env.inputs[0])
     # the sun's own pixels are clipped, because the lamp already does that job
-    cl = nt.nodes.new('ShaderNodeVectorMath'); cl.operation = 'MINIMUM'; cl.inputs[1].default_value = (LIGHT['skyMax'],) * 3
+    cl = nt.nodes.new('ShaderNodeVectorMath'); cl.operation = 'MINIMUM'; cl.inputs[1].default_value = (light['skyMax'],) * 3
     nt.links.new(env.outputs[0], cl.inputs[0]); nt.links.new(cl.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0])
-    bg.inputs[1].default_value = SKY_STRENGTH
-    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = SUN_STRENGTH; sun.angle = math.radians(0.6); sun.color = LIGHT['color']
+    bg.inputs[1].default_value = light['sky']
+    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = light['power']; sun.angle = math.radians(0.6); sun.color = light['color']
     o = bpy.data.objects.new('sun', sun); o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(o)
     return o
 
@@ -131,7 +138,7 @@ def daylight():
 def sky_turn():
     """Azimuth of the brightest spot in the HDRI, in Blender's world mapping."""
     import numpy as np
-    im = bpy.data.images.load(str(SRC / 'sky.hdr'), check_existing=True)
+    im = bpy.data.images.load(str(maps.sky(MAP)), check_existing=True)
     w, h = im.size
     px = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(px)
     lum = px.reshape(h, w, 4)[:, :, :3].sum(2)
@@ -175,15 +182,17 @@ if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]
     opt = {a[i][2:]: a[i + 1] for i in range(1, len(a) - 1) if a[i].startswith('--')}
     clear()
-    mod = importlib.import_module(a[0])
-    mod.build()
+    module, _, name = a[0].partition(':')
+    mod = importlib.import_module(module)
+    use(getattr(mod, 'MAP', 'dock'))
+    getattr(mod, f'build_{name}' if name else 'build')()
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
     print(f'{a[0]}: {tris} triangles in {len([o for o in bpy.data.objects if o.type == "MESH"])} objects')
     from kit import Kit
     g = Kit('ground'); g.box((-40, -0.2, -40), (40, 0, 40), 'conc_floor', bevel=0); g.build() if opt.get('ground', '1') == '1' else None
     surfaces(); daylight()
     for i, v in enumerate(opt.get('view', '6,2.2,6,0,1.2,0').split(';')):
-        out = pathlib.Path(opt.get('out', str(ART / 'build' / f'{a[0]}.png'))).resolve()
+        out = pathlib.Path(opt.get('out', str(ART / 'build' / f'{name or module}.png'))).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
         if i:
             out = out.with_stem(f'{out.stem}-{i + 1}')

@@ -124,7 +124,7 @@ export class Skirmish {
   wander(b) {
     const N = this.nav.nodes, r = this.rnd(), others = this.living(b); let at = null;
     if (r < 0.45 && others.length) { const e = others[Math.floor(this.rnd() * others.length)].p; at = { x: e.x + this.between(-12, 12), y: e.y, z: e.z + this.between(-8, 8) }; }    // toward the noise
-    else for (let n = 0; n < 12; n++) { at = N[Math.floor(this.rnd() * N.length)]; if (flat(at, b.p) > 12 && (r > 0.7 || at.y > 4)) break; }                                            // up high, or anywhere at all
+    else for (let n = 0; n < 12; n++) { at = N[Math.floor(this.rnd() * N.length)]; if (flat(at, b.p) > 12 && (r > 0.7 || at.y > (this.nav.map.high ?? 4))) break; }                                            // up high, or anywhere at all
     this.go(b, at);
   }
 
