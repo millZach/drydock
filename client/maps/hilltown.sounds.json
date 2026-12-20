@@ -3,7 +3,7 @@
   "ground": {
     "stone": { "mats": ["quay", "paving", "steps", "stone"], "step": ["step_stone_1", "step_stone_2", "step_stone_3", "step_stone_4"], "land": ["land_stone"], "fall": ["fall_stone"], "hit": ["hit_stone_1", "hit_stone_2", "hit_stone_3"] },
     "lime": { "mats": ["plaster", "roof", "parapet", "church"], "land": ["land_stone"], "fall": ["fall_stone"], "hit": ["hit_plaster_1", "hit_plaster_2", "hit_plaster_3"] },
-    "wood": { "mats": ["timber", "crate", "boat", "stall", "trunk"], "step": ["step_wood_1", "step_wood_2", "step_wood_3", "step_wood_4"], "land": ["land_wood"], "fall": ["fall_wood"], "hit": ["impact_wood_1", "impact_wood_2"] },
+    "wood": { "mats": ["timber", "trunk", "crate", "boat", "stall"], "step": ["step_wood_1", "step_wood_2", "step_wood_3", "step_wood_4"], "land": ["land_wood"], "fall": ["fall_wood"], "hit": ["impact_wood_1", "impact_wood_2"] },
     "earth": { "mats": ["planter"], "step": ["step_soil_1", "step_soil_2", "step_soil_3"], "hit": ["hit_plaster_1", "hit_plaster_2", "hit_plaster_3"] },
     "tile": { "mats": ["tile"], "hit": ["hit_tile"] },
     "bell": { "mats": ["bell"], "hit": ["bell"] }
