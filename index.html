@@ -11,7 +11,7 @@
 <canvas id="view"></canvas>
 
 <div id="scope" aria-hidden="true">
-  <svg viewBox="-100 -100 200 200">
+  <svg id="sight" viewBox="-100 -100 200 200">
     <g stroke="#0b0d0e" fill="none">
       <path stroke-width="1.6" d="M-100 0H-42M42 0H100M0 42V100"/>
       <path stroke-width=".35" d="M-42 0H-1.6M1.6 0H42M0 -100V-1.6M0 1.6V42"/>
@@ -21,6 +21,7 @@
     <text id="scope-info" x="26" y="38" font-size="5" fill="#f3f4f2" stroke="#0b0d0e" stroke-width="1.2" paint-order="stroke"></text>
   </svg>
 </div>
+<div id="rate" aria-hidden="true" hidden></div>
 <div id="hurt" aria-hidden="true"></div>
 
 <div id="hud" hidden>
@@ -32,7 +33,7 @@
   <div id="feed"></div>
   <div id="mine"><span><b id="my-k"></b>Kills</span><span><b id="my-d"></b>Deaths</span><span><b id="my-h"></b>Headshots</span><span><b id="my-a"></b>Assists</span></div>
   <div id="life"><div><i id="hp"></i></div><div class="breath"><i id="breath"></i></div></div>
-  <div id="ammo"></div>
+  <div id="ammo"><div id="arms"><span><i>1</i> Rifle</span><span><i>2</i> Pistol</span></div><b id="rounds"></b></div>
   <div id="net"></div>
   <div id="film" hidden><b>Final kill</b><span id="film-who"></span><small>Press any key to skip</small></div>
   <div id="board" hidden><h2 id="board-title"></h2><table id="board-rows" class="scores"></table></div>
@@ -52,7 +53,7 @@
 
   <section class="panel" id="p-home" hidden>
     <h1>Bolt</h1>
-    <p class="sub">One rifle each. One headshot or two body shots. First to <span id="limit">10</span>.</p>
+    <p class="sub">One rifle each, and a pistol for up close. One headshot or two body shots. First to <span id="limit">10</span>.</p>
     <p id="notice" hidden></p>
     <label class="name">Name <input id="name" maxlength="16" placeholder="Player" autocomplete="off" spellcheck="false"></label>
     <button id="find" class="main" disabled>Find match</button>
@@ -93,6 +94,7 @@
   <section class="panel" id="p-settings" hidden>
     <h2>Settings</h2>
     <div id="fields"></div>
+    <p id="limit-rate"></p>
     <button id="settings-back" class="main">Done</button>
   </section>
 
@@ -103,13 +105,14 @@
         <tr><td>Move, look</td><td>WASD, mouse</td><td>Sticks</td></tr>
         <tr><td>Scope</td><td>Right mouse, hold</td><td>LT</td></tr>
         <tr><td>Fire</td><td>Left mouse</td><td>RT</td></tr>
-        <tr><td>Zoom 4x / 8x</td><td>Wheel or Q</td><td>R3 or RB</td></tr>
+        <tr><td>Zoom 4x / 8x</td><td>Wheel or Q in the scope</td><td>R3 or RB</td></tr>
         <tr><td>Steady the scope</td><td>Shift</td><td>L3</td></tr>
         <tr><td>Sprint</td><td>Shift</td><td>L3</td></tr>
         <tr><td>Jump</td><td>Space</td><td>A</td></tr>
         <tr><td>Crouch</td><td>C or Ctrl, hold</td><td>B</td></tr>
         <tr><td>Reload</td><td>R</td><td>X</td></tr>
         <tr><td>Everyone's scores</td><td>Tab, hold</td><td>View, hold</td></tr>
+        <tr class="new"><td>Pistol, rifle</td><td>2, 1 or wheel</td><td>Y</td></tr>
         <tr class="new"><td>Slide</td><td>Crouch while sprinting</td><td>B while sprinting</td></tr>
         <tr class="new"><td>Recoil jump</td><td colspan="2">Shoot while in the air. Aim down to go up.</td></tr>
       </tbody>

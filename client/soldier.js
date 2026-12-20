@@ -4,18 +4,20 @@
 import * as THREE from 'three';
 import { MOVE } from '../shared/config.js';
 import { gait, stride } from './gait.js';
-import { handPoses } from './rifle.js';
+import { handPoses, pistolPoses, places } from './hands.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), X = V(1, 0, 0), Y = V(0, 1, 0);
 const rot = (x, y = 0, z = 0) => Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), mix = (a, b, k) => a + (b - a) * k, sat = (v) => Math.max(0, Math.min(1, v));
 const toward = (a, b, by) => a + Math.max(-by, Math.min(by, b - a)), smooth = (v) => { const k = sat(v); return k * k * (3 - 2 * k); };
 const basis = (dir, pole) => { const p = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize(); return new THREE.Matrix4().makeBasis(dir, p, dir.clone().cross(p)); };
 const SOLE = [[0.07, -0.085], [-0.13, -0.095], [-0.205, -0.07]];    // heel, ball and toe of the boot from the ankle: back, up
+const SLUNG = rot(0, 0, 0.42).multiply(rot(Math.PI / 2)).multiply(rot(0, 0, -Math.PI / 2)), BACK = V(0.05, -0.10, 0.212);      // the rifle on the back, muzzle up, while the pistol is out
 const FLAT = rot(0, 0, 0.35).multiply(rot(Math.PI / 2)).multiply(rot(0, 0, Math.PI / 2));   // a dropped rifle, on its side by a body on its back
 
 export class Soldier {
-  constructor(model, material, layer, rifle) {
-    this.g = new THREE.Group(); this.tilt = new THREE.Group(); this.g.add(this.tilt); this.gun = new THREE.Group(); this.near = []; this.far = [];
+  /** pistol: its model; everybody carries the same one. */
+  constructor(model, material, layer, rifle, pistol) {
+    this.g = new THREE.Group(); this.tilt = new THREE.Group(); this.g.add(this.tilt); this.gun = new THREE.Group(); this.side = new THREE.Group(); this.near = []; this.far = [];
     this.rest = Object.fromEntries(model.bones.map((b) => [b.name, V(...b.at)]));
     const bones = model.bones.map((b) => Object.assign(new THREE.Bone(), { name: b.name })); this.b = Object.fromEntries(bones.map((b) => [b.name, b])); this.tilt.add(...bones);
     this.skeleton = new THREE.Skeleton(bones, model.bones.map((b) => new THREE.Matrix4().makeTranslation(...b.at.map((v) => -v))));
@@ -25,13 +27,15 @@ export class Soldier {
       if (m.skin) { o.bind(this.skeleton, new THREE.Matrix4()); o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.5); (far ? this.far : this.near).push(o); this.tilt.add(o); } else { this.gun.add(o); (this.guns ??= {})[m.name.slice(-1)] = o; }
       if (layer.only || far) o.layers.set(layer.id); else if (!m.skin) o.layers.enable(layer.id);       // shadows always come from the light version
     }
-    this.tilt.add(this.gun);
+    const small = pistol?.meshes.find((m) => m.name === 'pistol far');
+    if (small) { const o = new THREE.Mesh(small.geometry, material); if (layer.only) o.layers.set(layer.id); else o.layers.enable(layer.id); this.side.add(o); this.pistol = pistolPoses(places(pistol.at)); }
+    this.tilt.add(this.gun, this.side);
     const r = this.rest, len = (a, b) => r[a].distanceTo(r[b]);
     this.size = { arm: len('armR', 'foreR'), fore: len('foreR', 'handR'), thigh: len('thighR', 'shinR'), shin: len('shinR', 'footR') };
     // how each limb bone lies at rest: along the limb, with the joint's bending side
     const at = (a, b, pole) => basis(r[b].clone().sub(r[a]).normalize(), pole).invert();
     this.lie = {}; for (const s of ['L', 'R']) Object.assign(this.lie, { [`arm${s}`]: at(`arm${s}`, `fore${s}`, V(0, 0, 1)), [`fore${s}`]: at(`fore${s}`, `hand${s}`, V(0, 0, 1)), [`thigh${s}`]: at(`thigh${s}`, `shin${s}`, V(0, 0, -1)), [`shin${s}`]: at(`shin${s}`, `foot${s}`, V(0, 0, -1)) });
-    this.grips = Object.fromEntries(Object.entries(model.at).map(([n, at]) => [n, handPoses(Object.fromEntries(Object.entries(at).map(([k, v]) => [k, V(...v)])))]));
+    this.grips = Object.fromEntries(Object.entries(model.at).map(([n, at]) => [n, handPoses(places(at))]));
     this.hold(rifle); this.reset();
   }
 
@@ -40,7 +44,7 @@ export class Soldier {
 
   hold(rifle) { this.hands = this.grips[rifle]; for (const [n, o] of Object.entries(this.guns)) o.visible = n === rifle; }
 
-  reset() { this.fall = 0; this.phase = Math.random(); this.v = V(); this.air = 0; this.run = 0; this.slide = 0; this.go = 0; this.way = 0; this.turning = 0; this.back = false; this.rev = 0; this.ads = 0; this.base = null; this.was = null; }
+  reset() { this.fall = 0; this.phase = Math.random(); this.v = V(); this.air = 0; this.run = 0; this.slide = 0; this.go = 0; this.way = 0; this.turning = 0; this.back = false; this.rev = 0; this.ads = 0; this.swap = 0; this.base = null; this.was = null; }
 
   put(name, p, q) { const b = this.b[name]; b.position.copy(p); b.quaternion.copy(q); }
 
@@ -53,7 +57,7 @@ export class Soldier {
     return e;
   }
 
-  /** @param s {x,y,z,yaw,pitch,eye,ads,dead,ground} */
+  /** @param s {x,y,z,yaw,pitch,eye,ads,dead,ground,gun} */
   update(s, dt) {
     const g = this.g, at = V(s.x, s.y, s.z);
     if (!this.was || this.was.distanceTo(at) > 2 || (this.fall > 0 && !s.dead)) { this.reset(); this.was = at.clone(); }
@@ -65,6 +69,7 @@ export class Soldier {
     const { ads } = this; this.air = mix(this.air, flying ? 1 : 0, ease); this.slide = toward(this.slide, sliding ? 1 : 0, dt * 5);
     this.run = mix(this.run, s.dead ? 0 : sat((speed - MOVE.walk * 1.06) / (MOVE.sprint - MOVE.walk) * 1.6) * (1 - ads), ease);
     this.fall = s.dead ? Math.min(1, this.fall + dt * 1.9) : 0;
+    this.swap = toward(this.swap, s.gun && this.pistol ? 1 : 0, dt * 4.5);
     const { air, run } = this, slide = smooth(this.slide), limp = smooth(this.fall * 1.5), low = sat((MOVE.eye - s.eye) / (MOVE.eye - MOVE.crouchEye)), r = this.rest, pitch = s.pitch * (1 - limp);
 
     // which way the legs go, against where the chest points: up to a right angle they turn and run there, past it they step backwards
@@ -105,11 +110,21 @@ export class Soldier {
     const hipQ = rot(pitch * 0.92 - 0.05 - tuck * 0.07 - beat * 0.5, 0.10 + step.cy * sway * 0.3, -0.06 - step.cr * sway * 0.5), ready = { q: hipQ, p: V(0.085 + step.side * sway * 0.4, s.eye - 0.30 - tuck * 0.015 + beat * 0.35, 0).add(V(0, 0, -0.33 + tuck * 0.05).applyQuaternion(hipQ)) };
     const swing = rot(0, step.cy * sway * 0.9, -step.cr * sway), carry = { q: swing.clone().multiply(rot(0.42, 1.12, 0.10)), p: V(0.03, s.eye - 0.41 + beat * 0.5, -0.235).applyQuaternion(rot(0, step.cy * sway * 0.6)) };
     const gq = ready.q.clone().slerp(aimed.q, ads).slerp(carry.q, run * (1 - slide)).slerp(FLAT, limp), gp = ready.p.clone().lerp(aimed.p, ads).lerp(carry.p, run * (1 - slide)).lerp(V(0.52, s.eye - 0.70, 0.19), limp);
+
+    // the pistol: out in front of the eye in both hands, lower when only held ready, close to the chest and down when running. Meanwhile the rifle goes on the back
+    const k = smooth(this.swap), small = this.swap > 0.45; this.side.visible = small;
+    if (k > 0) {
+      const aim = { q: up, p: eye.clone().setX(0.02).add(V(0, 0, -0.46).applyQuaternion(up)) }, low2 = { q: rot(pitch * 0.95 - 0.06, 0.04, 0), p: V(0.05 + step.side * sway * 0.4, s.eye - 0.155 + beat * 0.35, 0).add(V(0, 0, -0.42).applyQuaternion(rot(pitch * 0.95))) };
+      const runs = { q: swing.clone().multiply(rot(-0.75, 0.45, 0)), p: V(0.07, s.eye - 0.36 + beat * 0.5, -0.30).applyQuaternion(rot(0, step.cy * sway * 0.6)) }, r1 = run * (1 - slide);
+      this.side.quaternion.copy(low2.q).slerp(aim.q, ads).slerp(runs.q, r1).slerp(FLAT, limp); this.side.position.copy(low2.p).lerp(aim.p, ads).lerp(runs.p, r1).lerp(V(0.42, s.eye - 0.70, -0.30), limp);
+      gq.slerp(chestQ.clone().multiply(SLUNG), k); gp.lerp(chest.clone().add(BACK.clone().applyQuaternion(chestQ)), k);
+    }
     this.gun.position.copy(gp); this.gun.quaternion.copy(gq);
 
     // arms go wherever the rifle needs the hands
-    for (const [n, h, pole] of [['R', this.hands.grip, V(0.75, -0.75, 0.35)], ['L', this.hands.cradle, V(-0.55, -0.85, 0.1)]]) {
-      const sgn = n === 'R' ? 1 : -1, hq = gq.clone().multiply(h.q), hp = h.p.clone().applyQuaternion(gq).add(gp).lerp(V(sgn * 0.44, s.eye - 0.60 + sgn * 0.12, 0.13), limp);
+    const held = small ? this.side : this.gun, hands = small ? this.pistol : this.hands, over = this.swap > 0 && this.swap < 1 ? Math.sin(Math.PI * k) : 0;      // halfway from one to the other both hands are at the chest
+    for (const [n, h, pole] of [['R', hands.grip, V(0.75, -0.75, 0.35)], ['L', hands.cradle, V(-0.55, -0.85, 0.1)]]) {
+      const sgn = n === 'R' ? 1 : -1, hq = held.quaternion.clone().multiply(h.q), hp = h.p.clone().applyQuaternion(held.quaternion).add(held.position).lerp(V(sgn * 0.16, s.eye - 0.42, -0.26), over).lerp(V(sgn * 0.44, s.eye - 0.60 + sgn * 0.12, 0.13), limp);
       const shoulder = chest.clone().add(hang(chestQ, `arm${n}`, 'chest'));
       this.put(`hand${n}`, hp, hq); this.reach(`arm${n}`, `fore${n}`, shoulder, hp, this.size.arm, this.size.fore, pole.applyQuaternion(rot(0, twist * 0.5)));
     }

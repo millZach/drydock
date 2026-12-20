@@ -8,6 +8,7 @@ import { Hud, scores } from './hud.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { Game } from './game.js';
+import { Counter } from './pace.js';
 import { FIELDS, save, settings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,7 +46,9 @@ function travel(id) {
 /** Every open map, while nobody would notice. */
 async function stock() {
   for (const { id } of OPEN) {
-    const p = placeOf(id), rest = () => view.idle();
+    const p = placeOf(id);
+    // unpacking a map holds everything up for a moment, so not while somebody fights bots, unless they look for an opponent or have asked for this map
+    const rest = async () => { await view.idle(); while (game.mode === 'practice' && game.live && place === 'lobby' && id !== chosen && !p.hurry) await new Promise((go) => setTimeout(go, 100)); };
     for (let wait = 5; !p.ready; wait *= 2) await p.load(rest).catch((e) => { console.warn(e); return new Promise((go) => setTimeout(go, wait * 1000)); });
     await rest(); worldOf(id).nav;
     await p.stock(rest).catch((e) => console.warn(e));                      // fetched again when the map is on the screen
@@ -182,7 +185,7 @@ click('friend-map', () => { want = next([null, ...OPEN.map((m) => m.id)], want);
 click('resume', play);
 click('again', () => { if (game.mode === 'practice') return practice(game.world.map.id); net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
 click('settings-back', () => { save(); show(backTo); });
-for (const b of document.querySelectorAll('.to-settings')) b.addEventListener('click', () => { backTo = screen; show('settings'); });
+for (const b of document.querySelectorAll('.to-settings')) b.addEventListener('click', () => { backTo = screen; limit(); show('settings'); });
 for (const b of document.querySelectorAll('.to-lobby')) b.addEventListener('click', toLobby);
 if (invite) { $('join').hidden = false; $('find').className = ''; }
 // A link opened in this tab changes only the hash. Leave whatever this is and start as a new tab would, unless it leads to where the player is.
@@ -190,13 +193,15 @@ addEventListener('hashchange', () => { const to = linked(); if (to && to === net
 
 $('name').value = settings.name;
 $('name').addEventListener('change', () => { settings.name = $('name').value.trim(); save(); net.lobby.send({ t: 'hello', name: settings.name }); });
+/** A browser cannot show more than the monitor does: say so to whoever asks for more. */
+const limit = () => { const p = view.pace, over = p.known && p.want > p.monitor * 1.03; $('limit-rate').textContent = over ? `Your monitor shows ${p.monitor} a second, so that is the most you get.` : ''; };
 for (const f of FIELDS) {
   const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output');
   l.append(f.label);
   if (f.options) {
     const s = document.createElement('select');
-    s.append(...f.options.map((v) => new Option(v[0].toUpperCase() + v.slice(1), v)));
-    s.value = settings[f.k]; s.addEventListener('change', () => { settings[f.k] = s.value; if (f.k === 'quality') view.quality(s.value); if (f.k === 'rifle') view.arm(s.value); }); l.append(s);
+    s.append(...f.options.map((v, i) => new Option(f.names?.[i] ?? v[0].toUpperCase() + v.slice(1), v)));
+    s.value = settings[f.k]; s.addEventListener('change', () => { settings[f.k] = s.value; if (f.k === 'quality') view.quality(s.value); if (f.k === 'rifle') view.arm(s.value); if (f.k === 'rate') { view.pace.aim(s.value); limit(); } }); l.append(s);
   } else if (f.min === undefined) { i.type = 'checkbox'; i.checked = settings[f.k]; i.addEventListener('change', () => { settings[f.k] = i.checked; }); l.append(i); }
   else {
     Object.assign(i, { type: 'range', min: f.min, max: f.max, step: f.step, value: settings[f.k] });
@@ -224,9 +229,13 @@ function padMenu(dt) {
   if (input.padHit[PAD.A] && document.activeElement instanceof HTMLButtonElement) { document.activeElement.click(); input.padHit[PAD.A] = false; }
 }
 
-let last = performance.now();
+let last = performance.now(), playing = false; const counter = new Counter((t) => { $('rate').textContent = t; });
+view.pace.aim(settings.rate);
+/** While things load nothing is drawn: the best time to learn how fast the monitor is. */
+requestAnimationFrame(function learn(now) { if (playing) return; view.pace.listen(now); requestAnimationFrame(learn); });
 function frame(now) {
   requestAnimationFrame(frame);
+  if (!view.pace.due(now)) return;
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
   input.poll();
   if (screen !== null && input.device === 'pad') padMenu(dt);
@@ -237,11 +246,12 @@ function frame(now) {
     else if (place === 'room') hud.note(late ? (placeOf(late).ready ? `Your friend is still loading ${MAPS[late].name}.` : `Loading ${MAPS[late].name}. The match starts when it is here.`) : !guest ? 'Waiting for your friend to open the link.' : alone ? 'Your friend is not here. Ask them for a new link, or wait.' : 'Joining your friend\u2026', 0.3);
   }
   game.frame(dt);
-  input.endFrame();
+  input.endFrame(); $('rate').hidden = !settings.count; counter.drawn(now);
+  if (view.pace.judge(now, view.on && !document.hidden && screen !== 'loading')) view.frame.cut(view.pace.part);
 }
 // nothing starts until the map is there: the first thing anyone sees is the finished place
 show('loading');
-view.load(placeOf(first.id), (k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { game.world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); view.sharp.then(stock); }, (e) => {
+view.load(placeOf(first.id), (k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { game.world.nav; show('home'); last = performance.now(); playing = true; requestAnimationFrame(frame); view.sharp.then(stock); }, (e) => {
   console.error(e); $('loading-text').textContent = `The map did not load (${e.message}). Reload the page, or open it in Chrome or Edge.`;
 });
 

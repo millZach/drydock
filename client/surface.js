@@ -138,7 +138,7 @@ const SURFACE = /* glsl */`
   vec2 uv = vKind.y == 0 ? vLocal.zy : vKind.y == 1 ? vLocal.xz : vLocal.xy;
   uv += fract(float(vKind.z) * vec2(0.618034, 0.754878)) * 7.0; uv.y = -uv.y;
   vec3 ua = vec3(uv * m3.z, m3.x), ub = vec3(uv * m3.w, m3.y);
-  vec3 ca = texture(colorMap, ua).rgb, cb = texture(colorMap, ub).rgb, sa = texture(shapeMap, ua).rgb, sb = texture(shapeMap, ub).rgb;
+  vec3 ca = texture(colorMap, ua).rgb, sa = texture(shapeMap, ua).rgb; vec2 bx = dFdx(ub.xy), by = dFdy(ub.xy);
   vec3 ma = texelFetch(table, ivec2(0, ${MOST} + int(m3.x)), 0).rgb, mb = texelFetch(table, ivec2(0, ${MOST} + int(m3.y)), 0).rgb;
   float la = luminance(ca) / luminance(ma);
   // seen small, a scan's blotches repeat visibly: let them fade into the average
@@ -160,6 +160,8 @@ const SURFACE = /* glsl */`
   float edge = n + age + (la - 1.0) * 0.1 - 0.94;
   float gone = clamp(edge * 14.0, 0.0, 1.0);                    // top layer worn through
   float halo = smoothstep(-0.16, 0.02, edge);                    // staining around it
+  vec3 cb = mb, sb = vec3(0.5);                                  // what is underneath is only looked up where it shows
+  if (gone > 0.0) { cb = textureGrad(colorMap, ub, bx, by).rgb; sb = textureGrad(shapeMap, ub, bx, by).rgb; }
 
   // every leaf, tile and pane a little different from the next
   vec3 odd = fract(float(vKind.z) * vec3(0.618034, 0.754878, 0.569840)) - 0.5, tone = mix(vec3(1.0), max(vec3(0.1), 1.0 + odd.x * 1.1 + odd.y * vec3(0.55, 0.1, -0.5)), m4.w);

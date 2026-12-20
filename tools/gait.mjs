@@ -12,7 +12,7 @@ const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d
 try {
   const page = await browser.newPage({ viewport: size }); page.on('pageerror', (e) => console.log('ERR', e.message));
   await page.addInitScript(() => localStorage.setItem('drydock.settings', JSON.stringify({ quality: 'high' })));
-  await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
+  await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => { drydock.view.pace.fixed = true; return drydock.view.sharp; });
   await page.addStyleTag({ content: '#menu, #hud, #scope, #hurt, #proto { display: none !important }' });
   await page.evaluate((view) => {
     const g = drydock.game, v = drydock.view; g.frame = () => {}; v.hidePlayers();

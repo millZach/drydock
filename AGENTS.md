@@ -2,7 +2,7 @@
 
 A 1v1 sniper FPS for the browser. Sniping handles like Modern Warfare 2 (fast scope-in, quickscopes,
 bolt rhythm) under Halo 3 rules (one head shot or two body shots, two zoom levels, a hit
-knocks you out of the scope). Three.js client; the server runs on Cloudflare, or in Node on your own computer.
+knocks you out of the scope). Everybody carries a pistol too, for up close. Three.js client; the server runs on Cloudflare, or in Node on your own computer.
 The repo, the folder, `window.drydock` and the saved settings keep the working title, Drydock. Nothing a player sees does.
 
 Read `docs/design.md` first: what Zach has decided, what is still open, and the quality bar. A second map is being made:
@@ -26,6 +26,8 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
 - **`shared/nav.js` learns where people can walk from the collision itself.** Bots move on it and everyone comes back
   to life on it (`pickSpawn`). The answer is saved in `shared/maps/<id>.ways.json`, because working it out takes a server too long.
   After changing the map, run `node tools/nav.mjs`; `npm test` fails if you forget, or if a place cannot be reached.
+- **Two weapons, one set of rules.** `p.gun` (0 rifle, 1 pistol) picks the numbers in `shared/player.js`, and `harm` is the only place that
+  knows what a hit takes. A shot, a kill, a snapshot and a recorded pose each say which weapon it was.
 - **Every message to a Cloudflare object costs money, and so does every second one is awake.** Nothing may be sent to
   everybody at once, and the lobby must be able to sleep. `server/budget.js` adds up list prices and closes online play
   at `MATCH_DOLLARS` a month.
@@ -75,6 +77,7 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     bash tools/model.sh rifle_a rifle_b hands soldier   # rebuild models; town:hill_walls is one part of Hill Town
     node tools/bake.mjs                         # light bounced round the dock; after changing big shapes. The town: bake.mjs hilltown --rays 256
     node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
+    node tools/see.mjs gun 24,0,6.2,1.57,0,1,+pistol 24,0,6.2,1.57,0,0,reload:0.7+pistol   # the same with the pistol in hand, in any act
     node tools/clip.mjs name --seed 972 --from 1080   # a film of a real practice fight; tools/ghost.mjs finds good ones
     node tools/see.mjs man 24,0,6.2,1.57,-0.1,0,show:ads/0.5/1.9/1.35   # a soldier: pose/turned/metres/camera height
     node tools/film/film.mjs sheet              # the 20 second highlight film (shots.js): a contact sheet per shot. `film` makes every picture, then sound.mjs and assemble.sh
@@ -94,6 +97,10 @@ In `client/maps/hilltown.json`, `thin` and `glow` are leaves and cloth the sun s
 from looking the same twice; `light.dusk` and `light.gold` (`art/pack.py`) and `baked` (`tools/bake.mjs`) make the evening. Walls stand on half metres, so `baked.min`
 puts the points of the light grid between them: a point inside a wall is a dark smear on both sides. `art/export.py` joins everything in one of the
 town's models and cuts it up by where it stands, because every mesh costs time to draw, however small.
+
+`art/pistol.py` is the pistol, `client/pistol.js` moves its slide, barrel and magazine, and `client/hands.js` has the arms and the grips for both
+weapons. `client/rifle.js` decides which of them is up. The line over the pistol's sights is y = 0 in its model, so it points where the bullet goes.
+In the soldier's hands the rifle hangs on the back while the pistol is out.
 
 `art/arms.py` holds what both rifles share: it maps pixels of a concept picture to rifle space, so a part is
 placed where the picture shows it. The soldier carries a light copy of each rifle, so rebuild `soldier` after
@@ -121,6 +128,18 @@ every model that has marks. How a map looks (models, finishes, sun, sea, shadow 
 `client/place.js`; `docs/hilltown.md` lists the parts. How it sounds is `client/maps/<id>.sounds.json`. `client/materials.json` names the finishes of things held or worn
 (`gear.js`). `client/light.js` draws sun, shade, sky and haze.
 
+`client/pace.js` holds the frame rate the player chose and lowers the sharpness (`view.frame.cut`) when the graphics card is too slow. A tool that takes
+pictures or measures sets `drydock.view.pace.fixed = true` first, or it may look at a softer picture. `client/frame.js` draws depth first, so each
+point on the screen is shaded once. Only solid things may be on layer 0: whatever is see-through, or bends its shape in the shader, goes on layer 1.
+The last pass sharpens the picture and draws the edge of the scope (`RING`), so the edge never comes a frame after what is in it.
+
+`client/optics.js` is the way into the scope: where the rifle goes, how big things look and where the glass is (`lens`). The reticle in `client/hud.js`
+follows that glass. `client/report.js` is the low thump under your own rifle shot. `View` asks the browser for a canvas that skips a step on its
+way to the screen (`direct`) and does without where there is none.
+
+In practice nothing waits for a server, so `Game.soon` shows you one tick ahead and `Game.feel` shows and sounds a shot on the frame of the click.
+The tick still decides what it hits. A tool that stops `game.tick` or puts the player somewhere sets `game.still = true`, or the picture moves on without it.
+
 Every open map is loaded in the background, but only one at a time is on the graphics card: `Place.show` puts it there and
 `Place.hide` takes it off. Whatever a map puts on the card must go in `hide`. A map without models is drawn plain from its solids.
 
@@ -129,6 +148,8 @@ Every open map is loaded in the background, but only one at a time is on the gra
     npm test                                    # rules, server, lobby
     node tools/play.mjs                         # two browsers: lobby, practice, match, private link, a link pasted into an open tab
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
+    node tools/match.mjs --gun pistol --lag 100 --jitter 20   # the same with the pistol
+    node tools/pistol.mjs                       # real keys, wheel and clicks: changing weapons, damage, reload, the frame rate setting
     node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere
     node tools/finale.mjs name --by bot        # the final kill cam in practice, as pictures (--film 1: as a film); match.mjs checks it in a match
@@ -140,6 +161,8 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/through.mjs hilltown             # who sees whom through what: walls that stop no bullet, bullets stopped by nothing visible, people behind leaves. No browser
     node tools/hear.mjs --map hilltown          # can a step be heard over the sea? do loops jump, do shots clip? leaves recordings in tools/out
     node tools/perf.mjs                         # frame rate; run it alone
+    node tools/passes.mjs                       # where the time of a frame goes, pass by pass; run it alone
+    node tools/scope.mjs                        # does the view move evenly while scoping in? run it alone
     node tools/first.mjs --mbps 25              # how long a new visitor waits
     node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone
 

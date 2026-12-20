@@ -38,6 +38,7 @@ try {
     await press(6, false); await until(a, () => drydock.game.p.ads === 0);
   }
   await tap(7, () => drydock.game.p.ammo === 4); check(true, 'RT fires');
+  await tap(3, () => drydock.game.p.gun === 1 && drydock.game.p.draw === 0); await tap(7, () => drydock.game.p.clip === 9); await tap(3, () => drydock.game.p.gun === 0 && drydock.game.p.draw === 0); check(true, 'Y takes the pistol, RT fires it, Y goes back to the rifle');
   await tap(9, () => drydock.screen === 'pause'); check(true, 'Start pauses');
 } catch (e) { problems.push(`stopped: ${e.message}`); }
 await done();

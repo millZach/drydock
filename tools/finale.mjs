@@ -9,7 +9,7 @@ const args = process.argv.slice(2), name = args[0], opt = { by: 'you', size: '12
 const [width, height] = opt.size.split('x').map(Number), errs = new Set(), browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width, height } }); page.on('pageerror', (e) => errs.add(e.stack)); page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
-  await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
+  await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => { drydock.view.pace.fixed = true; return drydock.view.sharp; });
   await page.click('#range'); await page.waitForFunction(() => drydock.game.mode === 'practice' && drydock.game.live);
   // you run across the quay and shoot whoever crosses ahead of you, or stand and are shot; the next kill is the last
   await page.evaluate(({ by, part }) => {

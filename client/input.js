@@ -47,7 +47,8 @@ export class Input {
       if (e.button === 2) { this.right = true; this.scopeLatch = !this.scopeLatch; }
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
-    addEventListener('mousemove', (e) => {
+    // as the mouse reports it, where the browser hands that on, and not only once a frame
+    addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'mousemove', (e) => {
       // browsers can report one bogus jump as the pointer is captured
       const now = performance.now(); if (!this.locked || now - this.lockedAt < 60) return;
       if (!this.raw && this.bogus(e.movementX, e.movementY, now)) return;
@@ -120,7 +121,9 @@ export class Input {
       sprint: has('ShiftLeft') || this.padSprint,
       steady: has('ShiftLeft') || p[PAD.L3],
       scope: (settings.toggleScope ? this.scopeLatch : this.right) || p[PAD.LT],
-      zoom: this.wheel !== 0 || this.pressed.has('KeyQ') || this.padHit[PAD.R3] || this.padHit[PAD.RB],
+      zoom: this.pressed.has('KeyQ') || this.padHit[PAD.R3] || this.padHit[PAD.RB],
+      wheel: this.wheel !== 0,        // zooms in the scope, changes weapons out of it
+      rifle: this.pressed.has('Digit1'), pistol: this.pressed.has('Digit2'), swap: this.padHit[PAD.Y],
       reload: has('KeyR') || p[PAD.X],
       board: has('Tab') || p[PAD.VIEW],
       fire: !!this.click || this.padHit[PAD.RT],

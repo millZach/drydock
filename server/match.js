@@ -2,7 +2,7 @@
 // was looking and which moment of the enemy it had on screen.
 import { BTN, FINALE, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
 import { pickSpawn } from '../shared/nav.js';
-import { newPlayer, stepPlayer } from '../shared/player.js';
+import { harm, newPlayer, stepPlayer } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 import { Tape } from '../shared/tape.js';
 
@@ -142,19 +142,19 @@ export class Match {
     const o = this.origin(s, shot.o);
     const r = trace(this.world, o, shot.d, e.p.dead || then.dead ? [] : [then]);
     if (this.phase === 'live') s.shots++;
-    this.all({ t: 'shot', by: s.i, o: o.map(r3), end: r.end.map(r3), n: r.n && r.n.map(r3), hit: r.target ? (r.head ? 2 : 1) : 0 });
+    this.all({ t: 'shot', by: s.i, o: o.map(r3), end: r.end.map(r3), n: r.n && r.n.map(r3), hit: r.target ? (r.head ? 2 : 1) : 0, g: shot.gun });
     if (!r.target) return;
 
-    s.hits++; if (r.head) s.heads++;
-    e.p.hp = r.head ? 0 : e.p.hp - GUN.bodyDamage;
+    s.hits++;
+    e.p.hp -= harm(shot.gun, r.head, r.dist);
     e.p.calm = 0; e.p.ads = 0; e.p.flinch = GUN.flinch;
     e.dirty = true;
     if (e.p.hp > 0) return;
     e.p.hp = 0; e.p.dead = 1;
     e.respawnAt = now + LIFE.respawn * 1000;
-    s.kills++;
-    this.all({ t: 'kill', by: s.i, head: r.head, dist: Math.round(r.dist), score: this.score() });
-    this.tape.kill({ by: s.i, who: e.i, at: now, seen: t, o, d: shot.d, end: r.end, head: r.head, dist: Math.round(r.dist) });
+    s.kills++; if (r.head) s.heads++;                // a kill with a head shot, as the screen counts them: the pistol needs more than one hit
+    this.all({ t: 'kill', by: s.i, g: shot.gun, head: r.head, dist: Math.round(r.dist), score: this.score() });
+    this.tape.kill({ by: s.i, who: e.i, gun: shot.gun, at: now, seen: t, o, d: shot.d, end: r.end, head: r.head, dist: Math.round(r.dist) });
     if (s.kills >= MATCH.kills) { this.phase = 'won'; this.overAt = now + FINALE.hold * 1000; }      // decided; the body still has to fall
   }
 
@@ -165,7 +165,7 @@ export class Match {
       const e = this.other(s), q = e.p;
       const msg = {
         t: 's', n: r3(now), a: s.last,
-        e: [r3(q.x), r3(q.y), r3(q.z), r3(e.yaw), r3(e.pitch), r3(q.eye), r3(q.ads), q.dead, q.slideT > 0 ? 1 : 0, q.bolt > 0 ? 1 : 0, q.ground],
+        e: [r3(q.x), r3(q.y), r3(q.z), r3(e.yaw), r3(e.pitch), r3(q.eye), r3(q.ads), q.dead, q.slideT > 0 ? 1 : 0, q.bolt > 0 ? 1 : 0, q.ground, q.gun],
       };
       // your own state is only for correcting predictions, so a third of the rate is plenty
       if (s.dirty || this.tickNo % 3 === 0) { msg.p = s.p; s.dirty = false; }

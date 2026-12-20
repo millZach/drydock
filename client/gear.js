@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import TABLE from './materials.json';
 import { LIGHT_GLSL, U, lightFragment } from './light.js';
 import { MOST as FIRST, maps } from './surface.js';
+import { FLASH } from './optics.js';
 
 const KINDS = ['plain', 'brushed', 'weave', 'stipple', 'leather', 'lens'];
 const rows = Object.values(TABLE.gear), px = new Float32Array(rows.length * 16), c = new THREE.Color(), w = new THREE.Color();
@@ -76,8 +77,8 @@ const NORMAL = /* glsl */`
   normal = normalize((viewMatrix * vec4(normalize(vRot * bent) * faceDirection, 0.0)).xyz);
 `;
 
-/** ao: GLSL for extra contact shadow on top of the baked crevices, or nothing. */
-export function gearMaterial({ decal = false, contact = false } = {}) {
+/** flash: a uniform with where your own muzzle is and how bright it burns. ao: GLSL for extra contact shadow on top of the baked crevices, or nothing. */
+export function gearMaterial({ decal = false, contact = false, flash = null } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   if (decal) m.defines = { ...m.defines, DECAL: '' };
   m.onBeforeCompile = (s) => {
@@ -105,7 +106,8 @@ export function gearMaterial({ decal = false, contact = false } = {}) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', NORMAL), { ao: contact ? 'sky * contact(vViewPosition.z)' : 'sky' })
       .replace('sunVisible(vWorld, geoWorld) : 0.0', 'sunVisible(vWorld, geoWorld) * smoothstep(0.05, 0.6, sky) : 0.0');
+    if (flash) { s.uniforms.flash = flash; s.fragmentShader = `uniform vec4 flash;\n${s.fragmentShader.replace('#include <opaque_fragment>', `${FLASH}\n#include <opaque_fragment>`)}`; }
   };
-  m.customProgramCacheKey = () => `gear${decal ? 1 : 0}${contact ? 1 : 0}`;
+  m.customProgramCacheKey = () => `gear${decal ? 1 : 0}${contact ? 1 : 0}${flash ? 1 : 0}`;
   return m;
 }
