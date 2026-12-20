@@ -33,6 +33,16 @@ export const shot = (p, n) => p.screenshot({ path: path.join(out, `${tag}${n}.pn
 const far = arg('far') ? await chromium.connectOverCDP(arg('far')) : null;
 export const farPlayer = (name) => player(name, far ?? browser);
 
+/** A controller, simulated at the browser's gamepad interface: press(button, on), stick(...axes), tap(button, what to wait for). */
+export async function pad(p) {
+  await get(p, () => {
+    window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [window.pad];
+  });
+  const press = (i, on) => get(p, ([i, on]) => { window.pad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; }, [i, on]);
+  return { press, stick: (...v) => get(p, (v) => { window.pad.axes = v; }, v), tap: async (i, seen, a) => { await press(i, true); await until(p, seen, a); await press(i, false); await until(p, (i) => !drydock.input.padOn[i], i); } };
+}
+
 /** Walk with W held, turning toward each point in turn. */
 export async function walk(p, points) {
   await p.keyboard.down('KeyW');

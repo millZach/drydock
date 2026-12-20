@@ -62,6 +62,9 @@ Needing a change in somebody else's file: make it as small as possible and say s
 
   `art/pack.py` writes what it measured from the scans and the sky to `client/maps/<id>.surfaces.json`. Baked light is
   `public/models/<id>.light.bin` (needed as soon as there are models), the sky `public/textures/<id>.sky.avif`.
+- **How it sounds** is `client/maps/<id>.sounds.json`, read by `client/audio.js`: `ground` says which `mat` sounds like what under a boot
+  and a bullet, `bed` what is always to be heard, with how loud. Whatever is missing is the dock's, and so is a map without the file. A new `mat` needs
+  a line there (`npm test` says so). The recordings load with the map. `tools/sounds.py` makes them.
 - **Material numbers.** A vertex holds the number of its material. Things held or worn (`gear`) start at 28, right after the dock's
   28 materials, in models that are already built. That number must not move: a map has its own list of at most 28.
 - **Textures are per map.** Nobody downloads the town's scans to play the dock.

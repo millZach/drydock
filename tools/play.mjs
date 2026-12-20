@@ -112,5 +112,39 @@ try {
   await c.click('#join');
   await Promise.all([a, c].map((p) => until(p, () => drydock.game.mode === 'match')));
   check(true, 'a private link starts a match');
+
+  // ---- a link pasted into a tab where the game is open: only the hash changes, and it must do what a new tab does
+  const d = await player('Wren');
+  /** Marks the page, so a page that loaded again shows, and waits until it has heard of its new address. */
+  const paste = async (p, to) => { await get(p, () => { window.same = true; window.heard = false; addEventListener('hashchange', () => { window.heard = true; }, { once: true }); }); await p.goto(to); };
+  const invited = (p) => until(p, () => !window.same && window.drydock?.screen === 'home' && !document.getElementById('join').hidden && !document.getElementById('join').disabled, null, 30000);
+  const both = (...two) => Promise.all(two.map((p) => until(p, () => drydock.game.mode === 'match' && drydock.game.live && drydock.input.locked)));
+  const invite = async (p) => { await get(p, () => { window.same = true; }); await p.click('#friend'); await until(p, () => drydock.place === 'room'); return p.inputValue('#link'); };
+  await both(a, c);
+  for (const [p, to, what] of [[c, link, 'the same link again'], [a, link, 'your own link'], [c, link.replace(/#.*/, '#No-Invitation'), 'a hash that is no invitation']]) {
+    await paste(p, to); await until(p, () => window.heard);
+    await until(p, (t) => drydock.net.buf.at(-1).t > t + 1000, await get(p, () => drydock.net.buf.at(-1).t));
+    check(await get(p, () => window.same && drydock.place === 'match' && !/^#[a-z0-9]+$/.test(location.hash)), `${what}: the match goes on`);
+  }
+  const wins = async (p, how) => { await until(p, () => drydock.screen === 'over'); check(await get(p, () => document.getElementById('over-title').textContent === 'You won' && /left the match/.test(document.getElementById('over-sub').textContent)), how); await p.click('#p-over .to-lobby'); };
+  /** c accepts; neither making a link nor joining by one may load a page again. */
+  const join = async (from) => {
+    await get(c, () => { window.same = true; }); await c.click('#join'); await both(c, d);
+    check(await get(c, () => window.same && !location.hash) && await get(d, () => window.same), `a link pasted ${from} leads to the friend who sent it`);
+  };
+  let next = await invite(d), link0;
+  await paste(c, next); await wins(a, 'whoever leaves a match for a link loses it'); await invited(c); await join('during a match');
+  const counts = (n) => until(a, (n) => document.getElementById('counts').textContent.includes(`, ${n} waiting`), n);
+  for (const [from, go, left] of [
+    ['in the menu', () => {}, () => {}],
+    ['in practice', async () => { await c.click('#range'); await until(c, () => drydock.game.live && drydock.input.locked); }, () => {}],
+    ['in the queue', async () => { await c.click('#find'); await counts(1); }, async () => { await counts(0); check(true, 'and the queue forgets whoever left it for a link'); }],
+    ['in a room of their own', async () => { link0 = await invite(c); }, async () => {
+      await paste(a, link0); await invited(a); await a.click('#join'); await until(a, () => /not here/.test(document.getElementById('note').textContent)); check(true, 'and nobody is matched in the room they left');
+    }],
+  ]) {
+    await get(c, () => document.exitPointerLock()); await until(c, () => drydock.screen === 'pause'); await c.click('#leave'); await wins(d, `(${from}) the friend wins the match before`);
+    next = await invite(d); await go(); await paste(c, next); await invited(c); await left(); await join(from);
+  }
 } catch (e) { problems.push(`stopped: ${e.message}`); }
 await done();
