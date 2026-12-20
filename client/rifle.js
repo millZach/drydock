@@ -1,5 +1,5 @@
-// The rifle in your hands: models from art/rifle_a.py, rifle_b.py and hands.py, moved by springs and short timelines. It is drawn after the dock
-// with its own lens, but stands at your eye in the real scene, so the dock's sun, shade and sky fall on it.
+// The rifle in your hands: models from art/rifle_a.py, rifle_b.py and hands.py, moved by springs and short timelines. It is drawn after the map
+// with its own lens, but stands at your eye in the real scene, so the map's sun, shade and sky fall on it.
 import * as THREE from 'three';
 import { GUN, MOVE } from '../shared/config.js';
 import { gearMaterial } from './gear.js';
@@ -64,7 +64,7 @@ export class Rifle {
     arm.sleeve.position.copy(p).addScaledVector(V(0, 0, 1).applyQuaternion(q), 0.03).addScaledVector(z, -0.03); arm.sleeve.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
   }
 
-  light(day, environment) { this.scene.add(day.sun.clone()); this.scene.environment = environment; }
+  light(day, environment) { if (this.sun) this.scene.remove(this.sun); this.scene.add(this.sun = day.sun.clone()); this.scene.environment = environment; }
 
   follow(camera) { for (const o of [this.hold, this.camera]) { o.position.copy(camera.position); o.quaternion.copy(camera.quaternion); } }
 

@@ -2,6 +2,7 @@
 import { MAPS } from '../shared/maps/index.js';
 import { World } from '../shared/world.js';
 import { View } from './view.js';
+import { Place } from './place.js';
 import { Input, PAD } from './input.js';
 import { Hud, scores } from './hud.js';
 import { Sound } from './audio.js';
@@ -19,6 +20,31 @@ let since = 0, foundAt = 0, foundName = '', rival = '';
 const invite = /^#([a-z0-9]{4,12})$/.exec(location.hash)?.[1] ?? null;
 let code = null;
 let guest = false, alone = false;      // in a room by somebody else's link; and nobody else is in it
+let late = null;                       // both are in it, but one of them is still loading this map
+
+// ---- maps. The first one is on the screen before the menu is; the others follow in the background
+const OPEN = Object.values(MAPS).filter((m) => m.open !== false), first = MAPS[new URLSearchParams(location.search).get('map')] ?? MAPS.dock;      // ?map=<id>: that one, finished or not
+const places = {}, worlds = {}, placeOf = (id) => (places[id] ??= new Place(MAPS[id], view.full)), worldOf = (id) => (worlds[id] ??= new World(MAPS[id]));
+let ground = first.id, want = null, trip = 0;      // where to practise; what the host of a private match asks for, null for any; which journey this is
+/** What a match can be on: nobody has to wait for a map. */
+const have = () => OPEN.filter((m) => places[m.id]?.ready).map((m) => m.id);
+
+/** To another map: its rules at once, its picture as soon as the graphics card has it. */
+function travel(id) {
+  if (game.world.map.id !== id) game.enter(worldOf(id));
+  view.show(placeOf(id)).catch((e) => { console.error(e); stop(`${MAPS[id].name} did not load (${e.message}). Reload the page.`); });
+}
+
+/** Every open map, while nobody would notice. Whoever could meet this player is told as soon as one is there. */
+async function stock() {
+  for (const { id } of OPEN) {
+    const p = placeOf(id), rest = () => view.idle(), soon = !p.ready;
+    for (let wait = 5; !p.ready; wait *= 2) await p.load(rest).catch((e) => { console.warn(e); return new Promise((go) => setTimeout(go, wait * 1000)); });
+    await rest(); worldOf(id).nav;
+    if (soon) { const m = { t: 'maps', maps: have() }; if (place === 'queue') net.lobby.send(m); net.send(m); }
+    await p.stock(rest).catch((e) => console.warn(e));                      // fetched again when the map is on the screen
+  }
+}
 
 function show(name) {
   screen = name;
@@ -45,11 +71,20 @@ function pause() {
 }
 /** Out of the queue, the room or the match, whichever it was. */
 function quit() { net.leave(); foundAt = 0; if (place !== 'lobby') net.lobby.send({ t: 'home' }); place = 'lobby'; }
-function toLobby() { quit(); game.idle(); show('home'); }
-function practice() { game.practice(); play(); }
-function find() { $('notice').textContent = ''; if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find' }); }
+function toLobby() { trip++; quit(); game.idle(); show('home'); }
+/** Practice, once that map is there: only a player who asks for one that is still on its way waits. */
+async function practice(id = ground) {
+  const mine = ++trip, p = placeOf(id);
+  if (!p.ready) {
+    $('loading-text').textContent = `Loading ${p.map.name}`; show('loading');
+    try { await p.load(); } catch (e) { console.error(e); if (mine === trip) { toLobby(); stop(`${p.map.name} did not load (${e.message}). Try again.`); } return; }
+    if (mine !== trip) return;
+  }
+  travel(id); game.practice(); play();
+}
+function find() { $('notice').textContent = ''; if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find', maps: have() }); }
 /** Into a room by private link: yours or a friend's. */
-function visit(code, asGuest = false) { guest = asGuest; alone = false; $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
+function visit(code, asGuest = false) { guest = asGuest; alone = false; late = null; $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, { name: settings.name, maps: have(), map: asGuest ? null : want }); }
 /** The opponent is gone before the match began. */
 function again() { net.leave(); foundAt = 0; find(); hud.banner('Opponent left. Back in the queue.', 3); }
 /** Nothing doing online: say why, and leave the player wherever they can go on playing. */
@@ -58,7 +93,7 @@ function stop(why) { quit(); if (game.mode === 'match' || screen === 'over' || s
 const lobby = {
   open() {
     net.lobby.send({ t: 'hello', name: settings.name, where: place === 'lobby' || place === 'queue' ? 'home' : 'away' });
-    if (place === 'queue') net.lobby.send({ t: 'find' });
+    if (place === 'queue') net.lobby.send({ t: 'find', maps: have() });
     $('find').disabled = $('friend').disabled = $('join').disabled = false;
   },
   close() {
@@ -66,7 +101,7 @@ const lobby = {
     $('find').disabled = $('friend').disabled = $('join').disabled = true;
   },
   you(m) { if (settings.name && m.name !== settings.name && document.activeElement !== $('name')) { settings.name = $('name').value = m.name; save(); } },
-  go(m) { if (place !== 'queue') return; place = 'joining'; net.enter(m.room, settings.name); },
+  go(m) { if (place !== 'queue') return; place = 'joining'; net.enter(m.room, { name: settings.name, maps: have() }); },
   closed() { stop('Online play is closed until next month. Practice still works.'); },
   lobby(m) {
     const n = m.queued, games = m.matches;
@@ -76,8 +111,12 @@ const lobby = {
   },
 };
 const room = {
-  wait() { foundAt = 0; alone = true; if (place !== 'joining') place = 'room'; },
-  found(m) { foundAt = performance.now() + m.ms; foundName = m.name; place = 'found'; sound.play('found', { gain: 0.9 }); if (screen === 'over') { game.practice(); play(); } },
+  wait({ map = null }) { foundAt = 0; alone = !map; late = map; if (place !== 'joining') place = 'room'; if (map) placeOf(map).load().catch(() => {}); },
+  found({ name, ms, map = 'dock' }) {
+    foundAt = performance.now() + ms; foundName = name; place = 'found'; sound.play('found', { gain: 0.9 });
+    if (screen === 'over' || screen === 'loading') practice(map);
+    else if (map !== game.world.map.id) { travel(map); if (game.mode === 'practice') game.practice(); }       // so the map is there before the match is
+  },
   lost: again,
   full() { stop('That match is full, or over. Ask for a new link.'); },
   closed() { lobby.closed(); },
@@ -86,7 +125,7 @@ const room = {
     else if (screen === 'over' && game.mode === 'match') room.rivalGone();
     else stop('The connection was lost.');
   },
-  start(m) { foundAt = 0; place = 'match'; rival = m.names[1 - m.you]; game.start(m); play(); },
+  start(m) { trip++; foundAt = 0; place = 'match'; rival = m.names[1 - m.you]; travel(m.map ?? 'dock'); game.start(m); if (OPEN.length > 1) hud.note(game.world.map.name, 3); play(); },
   live() { hud.banner('Go', 0.8); sound.play('hitHead', { gain: 0.6 }); },
   s(m) { if (game.mode === 'match') game.onSnap(m); },
   shot(m) { game.onShot(m); },
@@ -106,9 +145,8 @@ const room = {
   rivalGone() { const left = $('again').disabled && /left/.test($('over-sub').textContent); $('again').disabled = true; if (!left) $('over-sub').textContent = `${rival} went back to the lobby.`; },
 };
 const net = new Net(lobby, room);
-const world = new World(MAPS[new URLSearchParams(location.search).get('map')]);      // ?map=<id>: that map, finished or not
-const game = new Game({ world, view, input, hud, sound, net });
-view.busy = () => game.mode === 'match' && !game.over;
+const game = new Game({ world: worldOf(first.id), view, input, hud, sound, net });
+view.busy = () => game.mode === 'match' && !game.over && !game.frozen() && !game.p.dead;
 /** Somebody has enough kills against the bots. */
 game.onRound = (by) => {
   const all = game.table(), at = ['first', 'second', 'third', 'fourth', 'fifth', 'last'][all.findIndex((r) => r.me)];
@@ -129,8 +167,12 @@ click('friend', () => {
   show('friend');
 });
 click('copy', async () => { try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { $('link').select(); $('copy').textContent = 'Press Ctrl+C to copy'; } });
-click('friend-range', practice);
-click('range', practice);
+click('friend-range', () => practice());
+click('range', () => practice());
+for (const id of ['range-map', 'friend-map']) $(id).hidden = OPEN.length < 2;
+const next = (list, v) => list[(list.indexOf(v) + 1) % list.length], label = () => { $('range-map').lastChild.textContent = MAPS[ground].name; $('friend-map').lastChild.textContent = MAPS[want]?.name ?? 'Any'; }; label();
+click('range-map', () => { ground = next(OPEN.map((m) => m.id), ground); label(); if (placeOf(ground).ready) travel(ground); });
+click('friend-map', () => { want = next([null, ...OPEN.map((m) => m.id)], want); label(); net.send({ t: 'map', map: want }); });
 click('resume', play);
 click('again', () => { if (game.mode === 'practice') return practice(); net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
 click('settings-back', () => { save(); show(backTo); });
@@ -180,20 +222,20 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
   input.poll();
   if (screen !== null && input.device === 'pad') padMenu(dt);
+  if (screen === 'loading') $('loaded').style.width = `${placeOf(ground).part * 100}%`;
   if (game.mode === 'practice') {
-    if (foundAt) { hud.note('', 0.1); hud.banner(`Opponent found: ${foundName}. ${Math.max(1, Math.ceil((foundAt - now) / 1000))}`, 0.3); }
+    if (foundAt) { hud.note(OPEN.length > 1 ? game.world.map.name : '', 0.1); hud.banner(`Opponent found: ${foundName}. ${Math.max(1, Math.ceil((foundAt - now) / 1000))}`, 0.3); }
     else if (place === 'queue' || place === 'joining') { const s = Math.floor((now - since) / 1000); hud.note(`Looking for an opponent, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Practice until then.`, 0.3); }
-    else if (place === 'room') hud.note(!guest ? 'Waiting for your friend to open the link.' : alone ? 'Your friend is not here. Ask them for a new link, or wait.' : 'Joining your friend\u2026', 0.3);
+    else if (place === 'room') hud.note(late ? (placeOf(late).ready ? `Your friend is still loading ${MAPS[late].name}.` : `Loading ${MAPS[late].name}. The match starts when it is here.`) : !guest ? 'Waiting for your friend to open the link.' : alone ? 'Your friend is not here. Ask them for a new link, or wait.' : 'Joining your friend\u2026', 0.3);
   }
   game.frame(dt);
   input.endFrame();
 }
 // nothing starts until the map is there: the first thing anyone sees is the finished place
 show('loading');
-view.world = game.world;
-view.load(world.map, (k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); }, (e) => {
+view.load(placeOf(first.id), (k) => { $('loaded').style.width = `${k * 100}%`; }).then(() => { game.world.nav; show('home'); last = performance.now(); requestAnimationFrame(frame); view.sharp.then(stock); }, (e) => {
   console.error(e); $('loading-text').textContent = `The map did not load (${e.message}). Reload the page, or open it in Chrome or Edge.`;
 });
 
 // read by tools/play.mjs, which plays the game in two real browsers
-window.drydock = { game, net, view, input, settings, get screen() { return screen; }, get place() { return place; } };
+window.drydock = { game, places, have, net, view, input, settings, get screen() { return screen; }, get place() { return place; } };

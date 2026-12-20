@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import TABLE from './materials.json';
 import { LIGHT_GLSL, U, lightFragment } from './light.js';
-import { maps } from './surface.js';
+import { MOST as FIRST, maps } from './surface.js';
 
-const FIRST = Object.keys(TABLE.materials).length, KINDS = ['plain', 'brushed', 'weave', 'stipple', 'leather', 'lens'];
+const KINDS = ['plain', 'brushed', 'weave', 'stipple', 'leather', 'lens'];
 const rows = Object.values(TABLE.gear), px = new Float32Array(rows.length * 16), c = new THREE.Color(), w = new THREE.Color();
 rows.forEach((m, i) => { c.set(m.color); w.set(m.worn); px.set([c.r, c.g, c.b, m.rough, m.metal, m.bump, m.scale, KINDS.indexOf(m.kind), w.r, w.g, w.b, m.wornRough, m.wornMetal, m.wear, m.dirt, m.camo ?? 0], i * 16); });
 const finish = { value: new THREE.DataTexture(px, 4, rows.length, THREE.RGBAFormat, THREE.FloatType) }; finish.value.needsUpdate = true;

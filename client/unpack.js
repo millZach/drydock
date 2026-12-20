@@ -10,7 +10,8 @@ export async function fetchModel(file) {
   return unpack(await res.arrayBuffer());
 }
 
-export async function unpack(buf) {
+/** With `rest`, `await rest()` comes before every mesh, so a big model does not hold up a running game. */
+export async function unpack(buf, rest) {
   if (new Uint32Array(buf, 0, 1)[0] !== DOCZ) return buf;
   const raw = await new Response(new Blob([new Uint8Array(buf, 4)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const [kind, n] = new Uint32Array(raw, 0, 2); if (kind !== DOCM) return raw;
@@ -22,6 +23,6 @@ export async function unpack(buf) {
   });
   let text = new TextEncoder().encode(JSON.stringify(head)); const pad = -text.length & 3, start = 8 + text.length + pad, out = new ArrayBuffer(start + size);
   new Uint32Array(out, 0, 2).set([DOCK, text.length + pad]); const bytes = new Uint8Array(out); bytes.fill(32, 8, start); bytes.set(text, 8);
-  for (const j of jobs) { const a = start + j.at, b = a + j.count * j.stride; D.decodeVertexBuffer(new Uint8Array(out, a, b - a), j.count, j.stride, j.v); D.decodeIndexBuffer(new Uint8Array(out, b, j.index * 2), j.index, 2, j.i); }
+  for (const j of jobs) { await rest?.(); const a = start + j.at, b = a + j.count * j.stride; D.decodeVertexBuffer(new Uint8Array(out, a, b - a), j.count, j.stride, j.v); D.decodeIndexBuffer(new Uint8Array(out, b, j.index * 2), j.index, 2, j.i); }
   return out;
 }
