@@ -1,8 +1,9 @@
 // Pictures of a map without a browser: drawn straight from its solids, so they show exactly what stops a bullet.
 //   node tools/plan.mjs hilltown                                     every level from above, and a cut from the side
 //   node tools/plan.mjs hilltown --eye name x,y,z,yaw,pitch[,fov]    what somebody sees from there (y is the floor)
+//   node tools/plan.mjs hilltown --heat                              where the bots of tools/duels.mjs were, killed and died
 // They land in tools/out/<map>/. On the plans: light is high, red is a wall at eye height, dots are starts, lines the longest sight lines.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { MAPS } from '../shared/maps/index.js';
 import { World } from '../shared/world.js';
@@ -45,6 +46,19 @@ if (process.argv[3] === '--eye') {
     }
     s.save(process.argv[a]);
   }
+} else if (process.argv[3] === '--heat') {
+  const K = 14, W = (2 * X + 1) * K, H = (2 * Z + 1) * K, { kills, been } = JSON.parse(readFileSync(new URL('duels.json', out))), tall = Math.max(...world.nav.nodes.map((n) => n.y));
+  const heat = (name, spots) => {
+    const s = new Sheet(W, H), R = 14, at = new Float64Array(W * H);
+    for (const [x, , z] of spots) { const u = Math.round((x + X + 0.5) * K), v = Math.round((z + Z + 0.5) * K); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const q = 1 - (i * i + j * j) / (R * R); if (q > 0 && u + i >= 0 && u + i < W && v + j >= 0 && v + j < H) at[(v + j) * W + u + i] += q * q; } }
+    const most = [...at].sort((a, b) => b - a)[Math.floor(W * H * 0.002)];       // a single busy corner must not turn everything else dark
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const h = world.raycast((i + 0.5) / K - X - 0.5, 60, (j + 0.5) / K - Z - 0.5, 0, -1, 0, 99), v = 45 + 90 * Math.max(0, h ? 60 - h.dist : 0) / tall, t = Math.min(1, at[j * W + i] / most) ** 0.6;
+      s.dot(i, j, [v + (255 - v) * Math.min(1, t * 1.6), v + (230 * t - v) * Math.min(1, t * 1.3), v * (1 - t)]);
+    }
+    s.save(name);
+  };
+  heat('heat-been', Array.from({ length: been.length / 3 }, (_, i) => been.slice(i * 3, i * 3 + 3))); heat('heat-killed-from', kills.map((k) => k.from)); heat('heat-died', kills.map((k) => k.at));
 } else {
   const K = 14, M = 30, W = 2 * (X + 0.5) * K + 2 * M, H = 2 * (Z + 0.5) * K + 2 * M, sx = (x) => (x + X + 0.5) * K + M, sz = (z) => (z + Z + 0.5) * K + M;
   const floors = [...new Set(world.map.spawns.flat().map((s) => s.y))].sort((a, b) => a - b), tops = [...floors, 30], lines = sightLines(world);

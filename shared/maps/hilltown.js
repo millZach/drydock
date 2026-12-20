@@ -159,10 +159,11 @@ block(-32, 32, -26, -25.01, 12, 45, 'bound'); block(-7, 7, -25, -24.01, 24, 45, 
 mirror(() => block(31.01, 32, -26, 25, 13, 45, 'bound'));
 
 const LEVELS = [0, 3, 6, 9, 12];
-/** Where a match starts, per side: at the edge of town beside a stair, one on every terrace. yaw 0 looks along -z, up the hill. */
+/** Where a match starts, per side: at the edge of town beside a stair, one on every terrace, facing the way out. The last number
+ *  is half turns from uphill (along -z). */
 const start = (sx) => [
-  [29.5, 0, 14.5], [26.5, 3, 5.5], [29.5, 6, -4.5], [26.5, 9, -12.5], [29.5, 12, -23.5],
-].map(([x, y, z]) => ({ x: x * sx, y, z, yaw: sx * Math.PI / 2 }));
+  [29.5, 0, 14.5, 0.75], [26.5, 3, 5.5, 0.7], [29.5, 6, -4.5, 0.88], [26.5, 9, -12.5, 0.88], [29.5, 12, -23.5, 0.88],
+].map(([x, y, z, turn]) => ({ x: x * sx, y, z, yaw: sx * turn * Math.PI }));
 
 export default {
   id: 'hilltown', name: 'Hill Town', open: false, solids, ways,
