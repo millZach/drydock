@@ -1,9 +1,9 @@
-# Drydock
+# Bolt
 
 A 1v1 sniper FPS for the browser. Sniping handles like Modern Warfare 2 (fast scope-in, quickscopes,
 bolt rhythm) under Halo 3 rules (one head shot or two body shots, two zoom levels, a hit
 knocks you out of the scope). Three.js client; the server runs on Cloudflare, or in Node on your own computer.
-"Drydock" is a working title.
+The repo, the folder, `window.drydock` and the saved settings keep the working title, Drydock. Nothing a player sees does.
 
 Read `docs/design.md` first: what Zach has decided, what is still open, and the quality bar.
 
@@ -35,6 +35,8 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
     npm run build && npm start
 
 `PORT` and `HOST` change the address. `MATCH_DOLLARS=0` shows the game with the month's money spent. Add `?lag=100&jitter=20` to the page to play with a worse connection.
+
+`client/boot.js` runs before the game and turns phones and tablets away before anything big is downloaded.
 
 ## How online play is put together
 

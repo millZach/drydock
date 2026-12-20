@@ -1,4 +1,4 @@
-// Plays Drydock in two real browsers with real keys and mouse, and saves screenshots to tools/out.
+// Plays Bolt in two real browsers with real keys and mouse, and saves screenshots to tools/out.
 //   node tools/play.mjs [--url http://127.0.0.1:5180] [--lag 100] [--jitter 20]
 // Walking and clicking are real input. Only the aim is computed, by turning the view toward the enemy
 // as drawn on that player's screen, which is what a very good player would do.
@@ -16,6 +16,9 @@ try {
   await a.mouse.move(640, 360); await a.mouse.move(900, 350, { steps: 5 });
   await until(a, () => window.turn.dx !== 0 && Math.abs(window.turn.yaw - drydock.game.yaw - window.turn.dx * 0.0022 * drydock.settings.sens) < 1e-6);
   check(true, 'the view turns by exactly what the mouse moved, right for right');
+  const flick = await get(a, () => { const g = drydock.game; window.turn = { yaw: g.yaw, dx: 0 }; return g.yaw; }); await a.mouse.move(-1500, 350);
+  await until(a, () => Math.abs(window.turn.dx) > 2000); await a.waitForTimeout(50);
+  const [far, turned] = await get(a, (y) => [window.turn.dx, y - drydock.game.yaw], flick); check(Math.abs(turned - far * 0.0022) < 0.05, `a flick of ${far} counts in one go turns the view ${(turned * 57.3).toFixed(0)} degrees, all of it`);
   await walk(a, [[31.6, 5.5], [26, 6.3], [14.5, 6.4]]);
   await get(a, () => { drydock.game.yaw = 1.35; drydock.game.pitch = 0.03; });
   await shot(a, '02-practice-hip');

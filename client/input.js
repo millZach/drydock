@@ -17,6 +17,8 @@ export class Input {
     this.keys = new Set();
     this.pressed = new Set();
     this.locked = false;
+    this.raw = false;                 // the mouse itself, not the Windows pointer
+    this.lastMove = { x: 0, y: 0, t: 0 };
     this.device = 'mouse';            // whichever was used last: 'mouse' or 'pad'
     this.dx = this.dy = 0;
     this.left = this.right = false;
@@ -47,7 +49,8 @@ export class Input {
     addEventListener('mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
     addEventListener('mousemove', (e) => {
       // browsers can report one bogus jump as the pointer is captured
-      if (!this.locked || performance.now() - this.lockedAt < 60 || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return;
+      const now = performance.now(); if (!this.locked || now - this.lockedAt < 60) return;
+      if (!this.raw && this.bogus(e.movementX, e.movementY, now)) return;
       this.dx += e.movementX; this.dy += e.movementY;
     });
     addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
@@ -60,13 +63,22 @@ export class Input {
     });
   }
 
+  /** Without raw input the browser keeps putting the pointer back in the middle, and can report that as a jump against the
+   * way the hand is going. However far a flick goes in one frame it is real, so only a sudden turn back counts. */
+  bogus(x, y, now) {
+    const was = this.lastMove, back = now - was.t < 50 && x * was.x + y * was.y < 0 && Math.hypot(x, y) > 500;
+    if (!back) this.lastMove = { x, y, t: now };
+    return back;
+  }
+
   release() {
     this.keys.clear(); this.left = this.right = this.scopeLatch = false; this.click = null;
   }
 
   /** Raw mouse counts where the browser offers them, so Windows acceleration stays out of the aim. */
   async lock() {
-    try { await this.canvas.requestPointerLock({ unadjustedMovement: true }); }
+    this.raw = false;
+    try { const asked = this.canvas.requestPointerLock({ unadjustedMovement: true }); await asked; this.raw = !!asked; }      // a browser that knows nothing of it returns nothing
     catch { try { await this.canvas.requestPointerLock(); } catch { /* needs a click first */ } }
   }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
