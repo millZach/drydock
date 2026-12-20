@@ -63,7 +63,8 @@ cannot read or set them. The connection limit in `wrangler.jsonc` is loose (60 a
 That page is 1.2 MB with no models, textures or sounds: it takes those, the lobby and the matches from the Cloudflare
 address in `vite.config.js`. **Deploy both together, Cloudflare first**, or the page and the server may not understand each
 other. The repo is not connected to Vercel on purpose: pushes must not publish anything, and the free plan refuses commits
-from a private repo whose author it doesn't know.
+from a private repo whose author it doesn't know. So commits here are signed with millZach's GitHub no-reply
+address, set in this repo's own git config (`git config --local user.email`); a fresh clone needs it again.
 
 ## Art
 
