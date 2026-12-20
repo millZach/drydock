@@ -3,7 +3,8 @@
 // The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. Two choices of taste, 0 to 1,
 // for white walls under a coloured sun: baked.even, how far red, green and blue must agree about where the light comes from, and
 // baked.grey, how much of its own colour a thing keeps from the light it passes on (else a roof of tiles turns the wall next to it pink).
-// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them, paler than they look. Zero for none. baked.sky: [how much brighter the sky's light
+// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them, paler than they look. Zero for none. baked.rooms: [times,
+// [from, to], ...]: lamps inside these boxes light that much more, so a room behind one small door is not a black hole. baked.sky: [how much brighter the sky's light
 // is than the picture of it, how much of its colour the light loses]. baked.near: a point with walls on most sides nearer than this, a window's recess, counts
 // as inside them, or its dark spreads over the wall around. baked.step: metres between points. baked.round: [of brightness, of direction], coarser numbers for a
 // smaller download.
@@ -17,7 +18,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0, lamps: LAMPS = 0, near: NEAR = 0, sky: [SKY, PALE] = [1, 0], round: [FINE, TURN] = [1, 1] } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
+const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0, lamps: LAMPS = 0, rooms: [INSIDE, ...ROOMS] = [1], near: NEAR = 0, sky: [SKY, PALE] = [1, 0], round: [FINE, TURN] = [1, 1] } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -60,7 +61,8 @@ function glowing([pos, mat]) {
   }
   return out.map((l) => {
     const m = all[l.mat], flat = Math.min(1, Math.hypot(...l.n) / l.area), size = Math.min(flat > 0.5 ? 0.06 : 0.2, l.area / 4) * m.glow * LAMPS; c.set(m.tint); const even = 0.3 * c.r + 0.5 * c.g + 0.2 * c.b;
-    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => (v + (even - v) * (1 + GREY) / 2) * size) };
+    const p = l.at.map((v) => v / l.area), more = ROOMS.some(([lo, hi]) => p.every((v, k) => (k ? v : Math.abs(v)) > lo[k] && (k ? v : Math.abs(v)) < hi[k])) ? INSIDE : 1;
+    return { at: p.map((v, k) => v + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => (v + (even - v) * (1 + GREY) / 2) * size * more) };
   });
 }
 
@@ -213,7 +215,7 @@ function write(G, res, step) {
   let max = 0; for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) max = Math.max(max, G[i * 16 + c * 4 + 3]);
   for (let c = 0; c < 4; c++) for (let i = 0; i < count; i++) {
     const o = i * 16 + c * 4, m = G[o + 3];
-    mean[c * count + i] = Math.round(Math.sqrt(m / (c < 3 ? max : 1)) * 65535 / FINE) * FINE;
+    mean[c * count + i] = Math.min(65535, Math.round(Math.sqrt(m / (c < 3 ? max : 1)) * 65535 / FINE) * FINE);            // rounded up, the brightest would begin again at nothing
     for (let k = 0; k < 3; k++) dir[(c * count + i) * 3 + k] = m > 1e-6 ? Math.round(Math.max(-1, Math.min(1, G[o + k] / m)) * 127 / TURN) * TURN : 0;
   }
   let head = JSON.stringify({ min: MIN, res, step, max }); while ((head.length + 4) % 4) head += ' ';

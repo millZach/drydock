@@ -60,9 +60,9 @@ def rounded(rng, poly, joint, step=0.07, cut=0.05):
     return (c, pts) if area > 0.006 and len(pts) > 3 else None
 
 
-def stone(k, outline, y, mat='flag', paint=0.0, lift=0.004, edge=0.011, thick=0.014):
+def stone(k, outline, y, mat='flag', paint=0.0, lift=0.004, edge=0.011, thick=0.02):
     """One slab. paint: how far whitewash from the joint has been brushed over its edge; it wears off."""
-    r = k.rng; c, pts = outline; n = len(pts); tx, tz = r.gauss(0, 0.004), r.gauss(0, 0.004); h = r.uniform(-lift, lift * 0.4); size = sum(math.dist(q, c) for q in pts) / n
+    r = k.rng; c, pts = outline; n = len(pts); size = sum(math.dist(q, c) for q in pts) / n; lean = min(0.004, 0.0012 / size); tx, tz = r.gauss(0, lean), r.gauss(0, lean); h = r.uniform(-lift, lift * 0.4)          # no corner may dip under the mortar
     def ring(inward, dy):
         return [(a, y + h + (a - c[0]) * tx + (b - c[1]) * tz + dy, b) for q, e in zip(pts, inward) for s in (1 - e / size,) for a, b in ((c[0] + (q[0] - c[0]) * s, c[1] + (q[1] - c[1]) * s),)]
     v = ring([0] * n, -thick) + ring([edge] * n, 0); strip = lambda j: [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for i in range(n)]

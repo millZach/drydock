@@ -6,7 +6,7 @@ from kit import V
 
 def section(t, l, w, h):
     """Half of a boat's outline at t (-1 stern to 1 bow), keel to rail, as (out, up)."""
-    a = abs(t); full = (1 - a ** 2.6) ** 0.75; rail = h * (0.86 + 0.30 * a ** 2.4); rise = h * 0.55 * a ** 5; b = w / 2 * full
+    a = abs(t); full = (1 - a ** 2.2) ** 0.95; rail = h * (0.86 + 0.30 * a ** 2.4); rise = h * 0.55 * a ** 5; b = w / 2 * full
     return [(b * s, rise + (rail - rise) * u) for s, u in ((0.0, 0.0), (0.30, 0.02), (0.60, 0.10), (0.80, 0.26), (0.92, 0.50), (0.98, 0.76), (1.0, 1.0))]
 
 
@@ -67,7 +67,7 @@ def blocks(k, x0, x1, y0, y1, z, course=0.45, mat='stone', skip=()):
                     if y0 + j * h < top - 0.05:
                         bits = [c for s, t in bits for c in ((s, min(t, p)), (max(s, q), t)) if c[1] - c[0] > 0.06]
                 for s, t in bits:
-                    k.box((s + 0.006, y0 + j * h + 0.005, z - 0.12), (t - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(-0.004, 0.014)), mat if j or r.random() < 0.6 else 'flag', 0.022, skip='z-')
+                    k.box((s + 0.006, y0 + j * h + 0.005, z - 0.12), (t - 0.006, y0 + (j + 1) * h - 0.005, z + r.uniform(0.009, 0.022)), mat if j or r.random() < 0.6 else 'flag', 0.022, skip='z-')
             x += L
 
 

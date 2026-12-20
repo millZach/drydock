@@ -102,8 +102,9 @@ class Lime:
             out[self.which(p + (0, -d if down else d, 0)) > 0] = d
         return out
 
-    def build(self, within=None, finest=0.34, adaptivity=0.12, pick=None, level=(), drips=()):
-        """within: the box to cut the surface off at, exactly, so that neighbours fit together. pick(p, n, mats): change the material of faces.
+    def build(self, within=None, finest=0.34, adaptivity=0.12, keep=1.0, pick=None, level=(), drips=()):
+        """within: the box to cut the surface off at, exactly, so that neighbours fit together. keep: the share of triangles
+        that stays after the needless ones are merged. pick(p, n, mats): change the material of faces.
         level: (lo, hi, axis, at), where to cut faces in two, so that two colours can meet in a line. drips: front.drips()."""
         VOXEL = self.voxel; solid = (self.id > 0).reshape(self.n[0], 2, self.n[1], 2, self.n[2], 2).mean((1, 3, 5), dtype=np.float32)
         tight, wide, far = (blur(solid, s / VOXEL) for s in (*self.soft, 0.16))
@@ -123,10 +124,13 @@ class Lime:
         side = (n * self.slope(f, c)).sum(1)                                # the mesher winds one way for everything: find out which
         flip = np.median(side) < 0
         ok = np.ones(len(faces), bool)
-        if within:                                                         # what could reach into the box; then the cut itself
+        if within is not None:                                             # what could reach into the box; then the cut itself
             lo, hi = np.array(within); big = np.array([np.ptp(pts[q], 0).max() for q in faces])[:, None]; ok = ((c > lo - big) & (c < hi + big)).all(1)
         me.from_pydata(pts.tolist(), [], [q[::-1] if flip else q for q, k in zip(faces, ok) if k])
-        if within:
+        if keep < 1:
+            ob = bpy.data.objects.new('', me); bpy.context.scene.collection.objects.link(ob); ob.modifiers.new('', 'DECIMATE').ratio = keep
+            me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob)
+        if within is not None:
             bm = bmesh.new(); bm.from_mesh(me)
             for i in range(3):
                 for s, at in ((-1, lo), (1, hi)):

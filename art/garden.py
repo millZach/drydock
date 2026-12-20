@@ -124,10 +124,10 @@ def hung(k, r=0.085, h=0.15, mat='clay'):
 
 def tree(k, g, x, y, z, high=2.3, spread=1.15, leaves=7000, kind='olive', stem=1.59):
     """A small old tree that stands at (x, y, z) and branches above `stem`, over people's heads. Its trunk is in the collision."""
-    r = k.rng; t = stem; k.grime = 0.6; vine(k, [(x, y - 0.1, z), (x + 0.004, y + t * 0.35, z - 0.004), (x - 0.004, y + t * 0.7, z + 0.004), (x, y + t, z)], 0.135, 0.115, 'wood'); vine(k, [(x, y + t - 0.03, z), (x, y + t + 0.08, z), (x, y + t + 0.2, z)], 0.12, 0.05, 'wood'); blobs = []
+    r = k.rng; t = stem; k.grime = 0.6; vine(k, [(x, y - 0.1, z), (x + 0.004, y + t * 0.35, z - 0.004), (x - 0.004, y + t * 0.7, z + 0.004), (x, y + t, z)], 0.135, 0.115, 'wood'); k.lathe((x, y + t - 0.04, z), (0, 1, 0), [(0.116, 0), (0.118, 0.04), (0.105, 0.08), (0.07, 0.115), (0, 0.13)], 'wood', 12, caps=False); blobs = []            # the limbs are slim: they stop no bullet, so they may not hide a head
     for i in range(5):
         a = i * 2 * math.pi / 5 + r.uniform(-0.3, 0.3); e = spread * r.uniform(0.5, 0.72); p = (x + math.cos(a) * e, y + high + r.uniform(0.15, 0.6), z + math.sin(a) * e)
-        vine(k, [(x + math.cos(a) * 0.05, y + t - 0.12, z + math.sin(a) * 0.05), (x + math.cos(a) * e * 0.4, y + t + (p[1] - y - t) * 0.55, z + math.sin(a) * e * 0.4), p], 0.066, 0.014, 'wood'); q = spread * r.uniform(0.42, 0.56); blobs.append((*p, q, q * 0.72, q))
+        vine(k, [(x + math.cos(a) * 0.05, y + t - 0.12, z + math.sin(a) * 0.05), (x + math.cos(a) * e * 0.4, y + t + (p[1] - y - t) * 0.55, z + math.sin(a) * e * 0.4), p], 0.036, 0.011, 'wood'); q = spread * r.uniform(0.42, 0.56); blobs.append((*p, q, q * 0.72, q))
     blobs.append((x, y + high + 0.75, z, spread * 0.6, spread * 0.45, spread * 0.6))
     if kind == 'olive':
         bush(g, blobs, leaves, size=(0.055, 0.105), flower=0.62, mats=('leaf_dry', 'leaf_dry', 'leaf', 'leaf_dry'), droop=0.1, wide=0.3)

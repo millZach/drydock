@@ -6,7 +6,8 @@ Per set: <id>-c.avif is colour, <id>-n.avif is normal x, normal y, roughness (no
 The same at half size, .1k.avif, is what a player sees for the first seconds, or always on medium and low.
 Maps can share a scan: one that is packed already is only measured. Delete its files to pack it again.
 The sky, <map>.sky.avif, keeps only what is above the horizon, sun clipped, in a 2.4 gamma. light.dusk: [degrees up, colour, how much of the photograph's
-own colour goes], from the horizon to the top: evening light over a photograph of the day.
+own colour goes], from the horizon to the top: evening light over a photograph of the day. light.gold: [degrees from the sun, colour, how much it covers],
+the glow round it; bright parts are held back there, or the screen would show them white.
 """
 import json
 import math
@@ -55,6 +56,18 @@ def lifted(im, at, want):
     return cv2.remap(im, np.tile(np.arange(w, dtype=np.float32), (h, 1)), np.tile(y[:, None], (1, w)), cv2.INTER_LINEAR)
 
 
+def evening(im, L, x):
+    """light.dusk and light.gold over a sky whose sun stands in column x."""
+    h, w = im.shape[:2]; up = 90 - 180 * (np.arange(h) + 0.5) / h; grey = (im * np.array((0.3, 0.5, 0.2), im.dtype)).sum(2, keepdims=True); deg, tint, gone = zip(*L['dusk'])
+    over = lambda v: np.interp(up, deg, v)[:, None, None].astype(im.dtype)
+    im = (im + (grey - im) * over(gone)) * np.concatenate([over(c) for c in zip(*tint)], 2)
+    if 'gold' in L:
+        sx, sy, sz = L['sun']; e, t = np.radians(up)[:, None], np.arange(w)[None] * 2 * math.pi / w - x * 2 * math.pi / w; s = math.atan2(sy, math.hypot(sx, sz))
+        off = np.degrees(np.arccos(np.clip(np.sin(e) * math.sin(s) + np.cos(e) * math.cos(s) * np.cos(t), -1, 1))); deg, tint, k = zip(*L['gold']); at = lambda v: np.interp(off, deg, v)[:, :, None].astype(im.dtype)
+        im = im + (grey / (1 + grey * 0.35) * np.concatenate([at(c) for c in zip(*tint)], 2) - im) * at(k)
+    return im
+
+
 def sky():
     L = TABLE['light']
     im = cv2.imread(str(maps.sky(MAP)), cv2.IMREAD_UNCHANGED)[:, :, ::-1]
@@ -66,9 +79,7 @@ def sky():
     if abs(at - want) > 2:
         im = lifted(im, at, want)
     if 'dusk' in L:
-        up = 90 - 180 * (np.arange(h) + 0.5) / h; deg, tint, gone = zip(*L['dusk']); grey = (im * np.array((0.3, 0.5, 0.2), im.dtype)).sum(2, keepdims=True)
-        over = lambda v: np.interp(up, deg, v)[:, None, None].astype(im.dtype)
-        im = (im + (grey - im) * over(gone)) * np.concatenate([over(c) for c in zip(*tint)], 2)
+        im = evening(im, L, x)
     # three.js looks an equirect up at atan2(z, x); this much is added so the photographed sun sits where the lamp is
     turn = (x + 0.5) / w - (math.atan2(sz, sx) / (2 * math.pi) + 0.5)
     top = np.clip(im[:h // 2 + 8], 0, L['skyMax'])
@@ -78,7 +89,7 @@ def sky():
     # small linear copy for the light bake
     small = cv2.resize(np.clip(im[:h // 2], 0, L['skyMax']).astype(np.float32), (128, 32), interpolation=cv2.INTER_AREA)
     el = (0.5 - (np.arange(32) + 0.5) / 64) * math.pi
-    horizon = small[-3:].mean((0, 1))
+    horizon = (np.roll(small, 64 - x * 128 // w, 1)[-3:, 43:85] if 'gold' in L else small[-3:]).mean((0, 1))          # the haze takes the colour of the sunny side
     up = (small * (np.sin(el) * np.cos(el))[:, None, None]).sum((0, 1)) * (2 * math.pi / 128) * (math.pi / 64)
     print('sky: turn', round(turn, 4), 'horizon', horizon.round(3), 'light on flat ground', up.round(2), 'sun on flat ground', round(L['power'] * L['sun'][1], 2))
     return {'turn': round(turn, 5), 'rows': (h // 2 + 8) / h, 'horizon': [round(float(v), 4) for v in horizon], 'small': [round(float(v), 4) for v in small.ravel()]}
