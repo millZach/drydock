@@ -4,8 +4,11 @@ The second map. Zach chose it on 2026-12-19: "white houses stacked up a steep Me
 stairs and narrow alleys, with a bell tower on top. It should play differently from the dock: corners, flanking and height
 where the dock has two flat lanes. The quality bar is the dock's: realistic, AAA, no stylised look.
 
-Grey first. Zach plays the plain version against the bots before the whole town is dressed, and sees a finished corner of it
-before that look goes everywhere.
+Grey first, then one finished corner, then everything. Zach was to approve the corner, but said on the evening of 2026-12-19:
+"Please finish the second map fully." So nobody waits for that any more. Zach has not seen the town yet: the look, the two
+map buttons and the sound are still Zach's to judge.
+
+The two halves are mirror images in shape and must not be in looks, so people can tell where they are and say it.
 
 ## How it should play
 
