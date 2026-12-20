@@ -4,6 +4,7 @@
 import { MATCH } from '../shared/config.js';
 import { apart, between } from './sites.js';
 import { cleanName, NOBODY } from './names.js';
+import { loaded, shared } from './maps.js';
 import { Budget } from './budget.js';
 
 const NEAR = 2500, WIDER = 1200;          // km somebody accepts at once, and how much more for every second they wait
@@ -26,12 +27,12 @@ export class Lobby {
    * sleep; `was` is what it remembered. `alive()` is false when nothing has been heard from them for a while.
    */
   join({ send, keep = () => {}, alive = () => true, at = null, was = null }) {
-    const who = { send, keep, alive, name: NOBODY, where: 'home', since: 0, paired: -Infinity, place: at, ...was };
+    const who = { send, keep, alive, name: NOBODY, where: 'home', since: 0, paired: -Infinity, place: at, maps: null, ...was };
     this.people.add(who); this.sort(who);
     return who;
   }
 
-  remember(who) { who.keep({ name: who.name, where: who.where, since: who.since, paired: who.paired, place: who.place }); }
+  remember(who) { who.keep({ name: who.name, where: who.where, since: who.since, paired: who.paired, place: who.place, maps: who.maps }); }
 
   sort(who) { if (who.where === 'queue') this.queue.add(who); else this.queue.delete(who); }
   move(who, where, now) { if (who.where === where) return; who.where = where; this.sort(who); this.remember(who); this.changed(now); }
@@ -45,11 +46,12 @@ export class Lobby {
         this.remember(who); this.changed(now); who.send({ t: 'you', name: who.name }); who.send(this.status());
         break;
       case 'find':
-        if (who.where === 'queue') break;
+        who.maps = loaded(m.maps); if (who.where === 'queue') { this.remember(who); break; }
         if (!this.open(now)) { who.send({ t: 'closed' }); break; }
         if (now - who.paired > KEEPS_PLACE) who.since = now;
         this.move(who, 'queue', now); this.lookAt ??= now + LOOK;
         break;
+      case 'maps': who.maps = loaded(m.maps); this.remember(who); if (who.where === 'queue') this.lookAt ??= now + LOOK; break;
       case 'home': this.move(who, 'home', now); break;
       case 'away': this.move(who, 'away', now); break;
     }
@@ -59,19 +61,20 @@ export class Lobby {
   /** Longest wait first, without those who have gone quiet: their computer may be asleep. */
   waiting() { return [...this.queue].filter((w) => w.alive()).sort((a, b) => a.since - b.since); }
 
-  /** Each takes the nearest person within reach, and reach grows until it is the whole world. Returns how many are left. */
+  /** Each takes the nearest person within reach with a map in common, and reach grows until it is the whole world. Says whether waiting will help. */
   pairUp(now) {
-    const queue = this.waiting(), taken = new Set();
+    const queue = this.waiting(), taken = new Set(); let later = false;
     for (const a of queue) {
       if (taken.has(a)) continue;
       const reach = NEAR + Math.max(0, now - a.since) / 1000 * WIDER; let best = null, least = Infinity;
-      for (const b of queue) { if (b === a || taken.has(b)) continue; const d = apart(a.place, b.place); if (d < least) { least = d; best = b; } }
-      if (!best || least > reach) continue;
+      for (const b of queue) { if (b === a || taken.has(b)) continue; const d = apart(a.place, b.place); if (d < least && shared(a, b).length) { least = d; best = b; } }
+      if (!best) continue;
+      if (least > reach) { later = true; continue; }
       taken.add(a); taken.add(best);
       const room = `${between(a.place, best.place)}.${this.roomId()}`;
       for (const w of [a, best]) { w.paired = now; this.move(w, 'away', now); w.send({ t: 'go', room }); }
     }
-    return queue.length - taken.size;
+    return later;
   }
 
   // ---- what rooms report
@@ -101,7 +104,7 @@ export class Lobby {
   due() { return this.lookAt === null ? this.tellAt : this.tellAt === null ? this.lookAt : Math.min(this.lookAt, this.tellAt); }
 
   tick(now) {
-    if (this.lookAt !== null && now >= this.lookAt) { this.lookAt = null; if (this.pairUp(now) > 1) this.lookAt = now + LOOK; }
+    if (this.lookAt !== null && now >= this.lookAt) { this.lookAt = null; if (this.pairUp(now)) this.lookAt = now + LOOK; }
     if (this.tellAt !== null && now >= this.tellAt) {
       this.tellAt = null; this.told = now;
       const text = JSON.stringify(this.status());
