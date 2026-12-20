@@ -60,9 +60,10 @@ export class Sound {
     src.start(this.ctx.currentTime + delay);
   }
 
-  rifle(at, own) {
-    if (own) { this.play('shot', { gain: 0.9, rate: 0.78 }); this.play('body', { gain: 0.5, rate: 0.6 }); }
-    else { this.play('shot', { at, gain: 1.5, rate: 0.78, near: 14 }); this.play('body', { at, gain: 0.8, rate: 0.55, near: 14 }); }
+  /** slow: how fast it is played, for slow motion. */
+  rifle(at, own, slow = 1) {
+    if (own) { this.play('shot', { gain: 0.9, rate: 0.78 * slow }); this.play('body', { gain: 0.5, rate: 0.6 * slow }); }
+    else { this.play('shot', { at, gain: 1.5, rate: 0.78 * slow, near: 14 }); this.play('body', { at, gain: 0.8, rate: 0.55 * slow, near: 14 }); }
   }
 
   impact(mat, at) {

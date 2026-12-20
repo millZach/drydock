@@ -1,9 +1,10 @@
 // One 1v1 match. The server runs every command itself; a client never reports a hit, only where it
 // was looking and which moment of the enemy it had on screen.
-import { BTN, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
+import { BTN, FINALE, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
 import { pickSpawn } from '../shared/nav.js';
 import { newPlayer, stepPlayer } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
+import { Tape } from '../shared/tape.js';
 
 const ALL_BTN = Object.values(BTN).reduce((a, b) => a | b, 0);
 const MAX_QUEUE = 40;         // commands held for one player; more than this is dropped
@@ -36,7 +37,7 @@ export class Match {
     this.phase = 'count';
     this.liveAt = now + MATCH.countdown * 1000;
     this.endAt = this.liveAt + MATCH.minutes * 60000;
-    this.tickNo = 0;
+    this.tickNo = 0; this.tape = new Tape(2); this.film = null;
     this.sides = people.map((who, i) => ({
       who, i, queue: [], last: 0, tokens: BURST, history: [], yaw: 0, pitch: 0,
       kills: 0, shots: 0, hits: 0, heads: 0, respawnAt: 0, p: null, dirty: true, came: [],
@@ -59,6 +60,7 @@ export class Match {
     s.yaw = at.yaw; s.pitch = 0;
     s.spawnAt = at;
     s.history.length = 0;      // never rewind someone back to where they died
+    this.tape.born(s.i);
     s.dirty = true;
     this.remember(s, now);
     if (!quiet) this.all({ t: 'spawn', who: s.i, at });
@@ -85,6 +87,7 @@ export class Match {
     const p = s.p;
     s.history.push({ t: now, x: p.x, y: p.y, z: p.z, eye: p.eye, dead: p.dead });
     if (s.history.length > HISTORY) s.history.shift();
+    this.tape.was(s.i, now, p, s.yaw, s.pitch);
   }
 
   /** Where a player was at server time `t`. */
@@ -105,20 +108,22 @@ export class Match {
 
     for (const s of this.sides) {
       s.tokens = Math.min(BURST, s.tokens + 1);
-      while (s.queue.length && s.tokens > 0 && this.phase !== 'over') {
+      while (s.queue.length && s.tokens > 0) {
         s.tokens--;
         const c = s.queue.shift();
         s.last = c.s; s.yaw = c.yaw; s.pitch = c.pitch;
-        const ev = stepPlayer(s.p, c, this.world, this.phase !== 'live');
+        const ev = stepPlayer(s.p, c, this.world, this.phase === 'count');
+        this.tape.did(s.i, s.p, s.yaw, s.pitch);
         if (ev.shot) this.shoot(s, ev.shot, c.f.t, now);
       }
     }
-    if (this.phase === 'over') return;
 
     for (const s of this.sides) {
-      if (s.p.dead && now >= s.respawnAt) this.spawn(s, this.pickSpawn(s), now);
+      if (s.p.dead && now >= s.respawnAt && this.phase === 'live') this.spawn(s, this.pickSpawn(s), now);
       this.remember(s, now);
     }
+    if (this.tape.last && now >= this.tape.last.at + FINALE.hold * 1000) this.film = this.tape.cut();
+    if (this.phase === 'won' && now >= this.overAt) return this.finish('kills');
     if (this.phase === 'live' && now >= this.endAt) return this.finish('time');
     this.snapshot(now);
   }
@@ -136,7 +141,7 @@ export class Match {
     const then = this.rewind(e, t);
     const o = this.origin(s, shot.o);
     const r = trace(this.world, o, shot.d, e.p.dead || then.dead ? [] : [then]);
-    s.shots++;
+    if (this.phase === 'live') s.shots++;
     this.all({ t: 'shot', by: s.i, o: o.map(r3), end: r.end.map(r3), n: r.n && r.n.map(r3), hit: r.target ? (r.head ? 2 : 1) : 0 });
     if (!r.target) return;
 
@@ -149,7 +154,8 @@ export class Match {
     e.respawnAt = now + LIFE.respawn * 1000;
     s.kills++;
     this.all({ t: 'kill', by: s.i, head: r.head, dist: Math.round(r.dist), score: this.score() });
-    if (s.kills >= MATCH.kills) this.finish('kills');
+    this.tape.kill({ by: s.i, who: e.i, at: now, seen: t, o, d: shot.d, end: r.end, head: r.head, dist: Math.round(r.dist) });
+    if (s.kills >= MATCH.kills) { this.phase = 'won'; this.overAt = now + FINALE.hold * 1000; }      // decided; the body still has to fall
   }
 
   score() { return this.sides.map(s => s.kills); }
@@ -170,15 +176,16 @@ export class Match {
   finish(why, winner) {
     if (this.phase === 'over') return;
     this.phase = 'over';
+    const film = why === 'left' ? null : this.tape.cut() ?? this.film;
     const [a, b] = this.score();
     const win = winner ?? (a === b ? -1 : a > b ? 0 : 1);
-    this.all({ t: 'over', why, winner: win, score: [a, b], stats: this.sides.map(s => ({ shots: s.shots, hits: s.hits, heads: s.heads })) });
+    this.all({ t: 'over', why, winner: win, score: [a, b], stats: this.sides.map(s => ({ shots: s.shots, hits: s.hits, heads: s.heads })), film });
     this.onEnd?.(this);
   }
 
   /** Someone closed the tab or left: the other player wins. */
   drop(who) {
     const s = this.sides.find(x => x.who === who);
-    if (s) this.finish('left', 1 - s.i);
+    if (s) this.phase === 'won' ? this.finish('kills') : this.finish('left', 1 - s.i);
   }
 }

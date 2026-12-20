@@ -24,7 +24,7 @@ const out = await page.evaluate(async (parts) => {
   const dock = g.world.map.id === 'dock', starts = g.world.map.spawns.flat(), res = {};
   const views = dock ? { crane: [0.3, 10, 14, 0.3, -0.25], lane: [33, 0, 6.2, 1.57, 0.02], hull: [12, 0, 2.2, 1.9, 0], wall: [9, 0, 7.6, 3.14, 0] } : Object.fromEntries(starts.slice(0, 4).map((s, i) => [`start ${i + 1}`, [s.x, s.y, s.z, s.yaw, 0]]));
   const crowd = dock ? [[0, 0, 9.5], [17.5, 0, 10.5], [-17, 0, 13], [0.2, 10, 0], [-18, 4.5, 20]] : starts.slice(-5).map((s) => [s.x, s.y, s.z]);
-  g.tick = () => ({});
+  g.tick = () => ({}); drydock.settings.sens = 0;      // the view stays put, whoever moves this computer's mouse
   crowd.forEach(([x, y, z], i) => { const b = g.bots.bots[i]; Object.assign(b.p, { x, y, z }); b.was = { ...b.p }; });      // the same crowd every time
   for (const [k, [x, y, z, yaw, pitch]] of Object.entries(views)) {
     Object.assign(g.p, { x, y, z, vx: 0, vy: 0, vz: 0 }); g.prev = { ...g.p }; g.yaw = yaw; g.pitch = pitch; await run(40, true);
