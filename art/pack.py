@@ -5,8 +5,8 @@
 Per set: <id>-c.avif is colour, <id>-n.avif is normal x, normal y, roughness (no chroma subsampling).
 The same at half size, .1k.avif, is what a player sees for the first seconds, or always on medium and low.
 Maps can share a scan: one that is packed already is only measured. Delete its files to pack it again.
-The sky, <map>.sky.avif, keeps only what is above the horizon, sun clipped, in a 2.4 gamma. light.dusk: two colours laid over the photograph, at
-the horizon and from 40 degrees up. light.disc: how high the photographed sun is to stand, if not where the lamp is.
+The sky, <map>.sky.avif, keeps only what is above the horizon, sun clipped, in a 2.4 gamma. light.dusk: [degrees up, colour, how much of the photograph's
+own colour goes], from the horizon to the top: evening light over a photograph of the day.
 """
 import json
 import math
@@ -60,13 +60,15 @@ def sky():
     im = cv2.imread(str(maps.sky(MAP)), cv2.IMREAD_UNCHANGED)[:, :, ::-1]
     im = im * np.array(L.get('tone', (1, 1, 1)), im.dtype)                 # a photographed sky can lean toward green
     h, w = im.shape[:2]
-    if 'dusk' in L:
-        t = np.clip((90 - 180 * (np.arange(h) + 0.5) / h) / 40, 0, 1)[:, None]; t = t ** 0.7; im = im * (np.array(L['dusk'][0]) * (1 - t) + np.array(L['dusk'][1]) * t)[:, None].astype(im.dtype)
     y, x = np.unravel_index(im.sum(2).argmax(), (h, w))
     sx, sy, sz = L['sun']
-    at, want = 90 - 180 * (y + 0.5) / h, L.get('disc', math.degrees(math.atan2(sy, math.hypot(sx, sz))))
+    at, want = 90 - 180 * (y + 0.5) / h, math.degrees(math.atan2(sy, math.hypot(sx, sz)))
     if abs(at - want) > 2:
         im = lifted(im, at, want)
+    if 'dusk' in L:
+        up = 90 - 180 * (np.arange(h) + 0.5) / h; deg, tint, gone = zip(*L['dusk']); grey = (im * np.array((0.3, 0.5, 0.2), im.dtype)).sum(2, keepdims=True)
+        over = lambda v: np.interp(up, deg, v)[:, None, None].astype(im.dtype)
+        im = (im + (grey - im) * over(gone)) * np.concatenate([over(c) for c in zip(*tint)], 2)
     # three.js looks an equirect up at atan2(z, x); this much is added so the photographed sun sits where the lamp is
     turn = (x + 0.5) / w - (math.atan2(sz, sx) / (2 * math.pi) + 0.5)
     top = np.clip(im[:h // 2 + 8], 0, L['skyMax'])

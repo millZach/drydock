@@ -108,6 +108,7 @@ export class View {
     c.position.set(...pos);
     c.rotation.set(pitch, yaw, roll);
     c.fov = vfov * 180 / Math.PI;
+    c.near = Math.min(0.08, Math.max(0.05, 0.028 / Math.tan(vfov / 2)));      // further off in the scope: finer depth, less flicker far away. A container's steel is 9 cm from a nose against it
     c.updateProjectionMatrix();
   }
 
