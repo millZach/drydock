@@ -7,7 +7,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 
-const TABLE = JSON.parse(readFileSync('client/materials.json', 'utf8')), SETS = JSON.parse(readFileSync('client/surfaces.json', 'utf8')).sets;
+const TABLE = JSON.parse(readFileSync('client/maps/dock.json', 'utf8')), SETS = JSON.parse(readFileSync('client/maps/dock.surfaces.json', 'utf8')).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
 const MIN = [-37, 0.25, -23], SPAN = [74, 14.5, 46];
 

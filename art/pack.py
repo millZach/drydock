@@ -1,4 +1,4 @@
-"""Turns the downloaded scans and sky into what the game loads: public/textures/*.avif and surfaces.json.
+"""Turns the downloaded scans and sky into what the game loads: public/textures/*.avif and client/maps/dock.surfaces.json.
 
     python art/pack.py            needs Pillow with AVIF, numpy, opencv-python
 
@@ -17,7 +17,7 @@ from PIL import Image
 
 ART = pathlib.Path(__file__).resolve().parent
 OUT = ART.parent / 'public' / 'textures'
-TABLE = json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
+TABLE = json.loads((ART.parent / 'client' / 'maps' / 'dock.json').read_text(encoding='utf-8'))
 
 
 def linear(a):
@@ -50,7 +50,7 @@ def sky():
     top = np.clip(im[:h // 2 + 8], 0, L['skyMax'])
     g = (top / L['skyMax']) ** (1 / 2.4) * 255
     g = g + np.random.default_rng(0).uniform(-0.5, 0.5, g.shape[:2] + (1,))
-    Image.fromarray(np.clip(g.round(), 0, 255).astype(np.uint8)).save(OUT / 'sky.avif', quality=80, subsampling='4:4:4', speed=5)
+    Image.fromarray(np.clip(g.round(), 0, 255).astype(np.uint8)).save(OUT / 'dock.sky.avif', quality=80, subsampling='4:4:4', speed=5)
     # small linear copy for the light bake
     small = cv2.resize(np.clip(im[:h // 2], 0, L['skyMax']).astype(np.float32), (128, 32), interpolation=cv2.INTER_AREA)
     el = (0.5 - (np.arange(32) + 0.5) / 64) * math.pi
@@ -68,5 +68,5 @@ if __name__ == '__main__':
     (ART / 'build').mkdir(exist_ok=True)
     (ART / 'build' / 'sky.json').write_text(json.dumps(s))
     s.pop('small')
-    (ART.parent / 'client' / 'surfaces.json').write_text(json.dumps({'_about': 'Written by art/pack.py', 'sets': sets, 'sky': s}, indent=1) + '\n')
+    (ART.parent / 'client' / 'maps' / 'dock.surfaces.json').write_text(json.dumps({'_about': 'Written by art/pack.py', 'sets': sets, 'sky': s}, indent=1) + '\n')
     print(f'{sum(f.stat().st_size for f in OUT.iterdir()) / 1e6:.1f} MB in {len(list(OUT.iterdir()))} files')

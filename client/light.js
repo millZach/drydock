@@ -1,32 +1,28 @@
-// Daylight. The sun is real time with one very large shadow map of the dock, drawn once, plus a small one for
+// Daylight. The sun is real time with one very large shadow map of the map, drawn once, plus a small one for
 // players, drawn every frame. Everything else (sky and bounced light) is a baked 3D grid from tools/bake.mjs,
 // so walls, players and the rifle in your hands are all lit by the same data.
 import * as THREE from 'three';
-import TABLE from './materials.json';
-import SURF from './surfaces.json';
-import { FILES } from './files.js';
-import { fetchModel } from './unpack.js';
 
-export const SUN = new THREE.Vector3(...TABLE.light.sun).normalize();
+/** Where the sun is. Everything here belongs to the map on the screen: Daylight.set(). */
+export const SUN = new THREE.Vector3(0, 1, 0);
 const half = THREE.DataUtils.toHalfFloat;
 
 /** Shared by every material. Values are filled in as things load. */
 export const U = {
   volR: { value: null }, volG: { value: null }, volB: { value: null }, volS: { value: null },
-  volMin: { value: new THREE.Vector3(-1e4, -1e4, -1e4) }, volSize: { value: new THREE.Vector3(2e4, 2e4, 2e4) }, volStep: { value: 0.5 },
+  volMin: { value: new THREE.Vector3() }, volSize: { value: new THREE.Vector3(1, 1, 1) }, volStep: { value: 0.5 },
   sunDepth: { value: null }, sunBlock: { value: null }, sunMatrix: { value: new THREE.Matrix4() }, sunSpan: { value: new THREE.Vector3(1, 1, 1) },
   whoDepth: { value: null }, whoMatrix: { value: new THREE.Matrix4() }, yardDepth: { value: null }, yardMatrix: { value: new THREE.Matrix4().makeTranslation(9, 9, 9) },
   whoSpan: { value: new THREE.Vector3(1, 1, 1) }, time: { value: 0 },
   aoMap: { value: null }, aoSize: { value: new THREE.Vector2(1, 1) }, nearFar: { value: new THREE.Vector2(0.05, 1000) },
-  skyMap: { value: null }, skyInfo: { value: new THREE.Vector3(SURF.sky.turn, SURF.sky.rows, TABLE.light.skyMax) }, skyPower: { value: TABLE.light.sky },
-  horizon: { value: new THREE.Color().fromArray(SURF.sky.horizon) },
-  sunDir: { value: SUN }, sunColor: { value: new THREE.Color().fromArray(TABLE.light.color).multiplyScalar(TABLE.light.power) },
+  skyMap: { value: null }, skyInfo: { value: new THREE.Vector3(0, 1, 1) }, skyPower: { value: 1 }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
+  sunDir: { value: SUN }, sunColor: { value: new THREE.Color() },
 };
 
 export const LIGHT_GLSL = /* glsl */`
 precision highp sampler3D; precision highp sampler2DShadow; precision highp sampler2DArray;
 uniform sampler3D volR, volG, volB, volS;
-uniform vec3 volMin, volSize, sunSpan, whoSpan, sunDir, horizon, sunColor; uniform float volStep, skyPower;
+uniform vec3 volMin, volSize, sunSpan, whoSpan, sunDir, horizon, ground, sunColor; uniform float volStep, skyPower;
 uniform sampler2DShadow sunDepth, whoDepth, yardDepth; uniform sampler2D sunBlock, aoMap, skyMap;
 uniform mat4 sunMatrix, whoMatrix, yardMatrix; uniform vec2 aoSize, nearFar; uniform vec3 skyInfo;
 
@@ -81,10 +77,10 @@ Ambient ambientAt(vec3 p, vec3 geo, vec3 n) {
   vec3 c = 0.5 + 0.5 * clamp(vec3(dot(n, a.r.xyz), dot(n, a.g.xyz), dot(n, a.b.xyz)) / max(len, 1e-5), -1.0, 1.0);
   vec3 k = min(len / l0, 0.92), e = 1.0 + 2.0 * k, m = (1.0 - k) / (1.0 + k);
   a.irradiance = PI * l0 * (m + (1.0 - m) * (e + 1.0) * pow(c, e));
-  // beyond the baked grid there is open yard: plain sky above, sunlit ground below
+  // beyond the baked grid it is open: plain sky above, sunlit ground below
   vec3 far3 = max(volMin - p, p - volMin - volSize); float away = smoothstep(0.0, 3.0, max(far3.x, max(far3.y, far3.z)));
   if (away > 0.0) {
-    vec3 s = horizon * skyPower * 0.95, g = vec3(0.34, 0.32, 0.29);
+    vec3 s = horizon * skyPower * 0.95, g = ground;
     a.irradiance = mix(a.irradiance, PI * mix(g, s, 0.5 + 0.5 * n.y), away);
     a.r = mix(a.r, vec4(0.0, (s.r - g.r) * 0.25, 0.0, (s.r + g.r) * 0.5), away); a.g = mix(a.g, vec4(0.0, (s.g - g.g) * 0.25, 0.0, (s.g + g.g) * 0.5), away);
     a.b = mix(a.b, vec4(0.0, (s.b - g.b) * 0.25, 0.0, (s.b + g.b) * 0.5), away); a.s = mix(a.s, vec4(0.0, 0.25, 0.0, 0.5), away);
@@ -148,7 +144,7 @@ export function lightFragment(src, { ao = true } = {}) {
     .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '');
 }
 
-/** Hooks an ordinary MeshStandardMaterial into the dock's light. */
+/** Hooks an ordinary MeshStandardMaterial into the map's light. */
 export function lit(material, opt) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
@@ -164,17 +160,54 @@ export function lit(material, opt) {
 
 const TO_UNIT = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
+const tex3 = (data, x, y, z) => {
+  const t = new THREE.Data3DTexture(data, x, y, z);
+  t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+};
+
+/** Light with nothing around, for a map that has no baked light yet and for looking at single assets. */
+export function openLight({ light, air }) {
+  const flat = (v) => tex3(new Uint16Array(v.map(half)), 1, 1, 1), ground = 0.32;
+  return { vol: [...air.horizon.map((h) => { const sky = h * light.sky * 0.9; return flat([0, (sky - ground) * 0.25, 0, (sky + ground) / 2]); }), flat([0, 0.25, 0, 0.5])], min: [-1e4, -1e4, -1e4], size: [2e4, 2e4, 2e4], step: 0.5 };
+}
+
+/** The baked grid: u32 header length, JSON, mean light as u16 square roots, then directions as signed bytes. `await rest()` comes between small pieces. */
+export async function readLight(buf, rest) {
+  const n = new Uint32Array(buf, 0, 1)[0], { res: [x, y, z], step, min, max } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), count = x * y * z, vol = [];
+  const mean = new Uint16Array(buf, 4 + n, count * 4), dir = new Int8Array(buf, 4 + n + count * 8, count * 12);
+  for (let c = 0; c < 4; c++) {
+    const out = new Uint16Array(count * 4), top = c < 3 ? max : 1;
+    for (let i = 0; i < count; i++) {
+      if (i % 20000 === 0) await rest?.();
+      const m = (mean[c * count + i] / 65535) ** 2 * top, d = (c * count + i) * 3;
+      for (let j = 0; j < 3; j++) out[i * 4 + j] = half(dir[d + j] / 127 * m);
+      out[i * 4 + 3] = half(m);
+    }
+    vol.push(tex3(out, x, y, z));
+  }
+  return { vol, min: min.map((v) => v - step / 2), size: [x, y, z].map((v) => v * step), step };
+}
+
 export class Daylight {
   constructor(renderer) {
     this.r = renderer;
-    this.sun = new THREE.DirectionalLight(new THREE.Color().fromArray(TABLE.light.color), TABLE.light.power);
-    this.sun.position.copy(SUN);
+    this.sun = new THREE.DirectionalLight();
     this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     this.cam = new THREE.OrthographicCamera(); this.whoCam = new THREE.OrthographicCamera(); this.whoCam.layers.set(3);
     this.who = this.target(4096, true); renderer.initRenderTarget(this.who); U.whoDepth.value = this.who.depthTexture; U.whoMatrix.value.makeTranslation(9, 9, 9);
     this.yard = this.target(4096, true); renderer.initRenderTarget(this.yard); U.yardDepth.value = this.yard.depthTexture;
-    this.open();
   }
+
+  /** The sun, the air and the light in between, of one map (lookOf in place.js, and openLight or readLight). */
+  set({ light: { sun, power, color, sky, skyMax, ground = [0.34, 0.32, 0.29] }, air }, { vol, min, size, step }) {
+    SUN.set(...sun).normalize(); this.sun.position.copy(SUN); this.sun.color.fromArray(color); this.sun.intensity = power; U.sunColor.value.fromArray(color).multiplyScalar(power);
+    U.skyInfo.value.set(air.turn, air.rows, skyMax); U.skyPower.value = sky; U.horizon.value.fromArray(air.horizon); U.ground.value.fromArray(ground);
+    [U.volR.value, U.volG.value, U.volB.value, U.volS.value] = this.vol = vol; U.volMin.value.fromArray(min); U.volSize.value.fromArray(size); U.volStep.value = step;
+  }
+
+  /** Off the graphics card. */
+  clear() { for (const t of [...(this.vol ?? []), U.skyMap.value, this.env]) t?.dispose(); this.vol = this.env = U.skyMap.value = null; }
 
   target(n, compare) {
     const t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType) });
@@ -182,46 +215,15 @@ export class Daylight {
     return t;
   }
 
-  /** Light with nothing around: used until the baked grid arrives, and for looking at single assets. */
-  open() {
-    const h = SURF.sky.horizon, tex = (v) => this.tex3(new Uint16Array(v.map(half)), 1, 1, 1), ground = 0.32;
-    ['volR', 'volG', 'volB'].forEach((k, i) => { const sky = h[i] * TABLE.light.sky * 0.9; U[k].value = tex([0, (sky - ground) * 0.25, 0, (sky + ground) / 2]); });
-    U.volS.value = tex([0, 0.25, 0, 0.5]);
-  }
-
-  tex3(data, x, y, z) {
-    const t = new THREE.Data3DTexture(data, x, y, z);
-    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
-    return t;
-  }
-
-  /** The baked grid: u32 header length, JSON, mean light as u16 square roots, then directions as signed bytes. */
-  async load(name) {
-    const buf = await fetchModel(`${name}.light.bin`), n = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
-    const [x, y, z] = head.res, count = x * y * z;
-    const mean = new Uint16Array(buf, 4 + n, count * 4), dir = new Int8Array(buf, 4 + n + count * 8, count * 12);
-    ['volR', 'volG', 'volB', 'volS'].forEach((k, c) => {
-      const out = new Uint16Array(count * 4), top = c < 3 ? head.max : 1;
-      for (let i = 0; i < count; i++) {
-        const m = (mean[c * count + i] / 65535) ** 2 * top, d = (c * count + i) * 3;
-        for (let j = 0; j < 3; j++) out[i * 4 + j] = half(dir[d + j] / 127 * m);
-        out[i * 4 + 3] = half(m);
-      }
-      U[k].value = this.tex3(out, x, y, z);
-    });
-    U.volMin.value.fromArray(head.min).subScalar(head.step / 2); U.volSize.value.set(x, y, z).multiplyScalar(head.step); U.volStep.value = head.step;
-  }
-
-  async sky(scene) {
-    const res = await fetch(`${FILES}textures/sky.avif`);
-    if (!res.ok) throw new Error(`sky: ${res.status}`);
-    const m = U.skyMap.value = new THREE.Texture(await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  /** The picture of the sky, and what shiny things reflect. */
+  async sky(scene, file) {
+    const m = U.skyMap.value = new THREE.Texture(await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     m.wrapS = THREE.RepeatWrapping; m.colorSpace = THREE.NoColorSpace; m.flipY = false; m.generateMipmaps = true; m.minFilter = THREE.LinearMipmapLinearFilter; m.anisotropy = 4; m.needsUpdate = true;
-    // reflections: the same sky, with the yard's average colour below the horizon
-    const box = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(5, 64, 32), this.dome('d.y > 0.0 ? skyColor(d) : mix(horizon * skyPower, vec3(0.33, 0.32, 0.30), min(1.0, -d.y * 6.0))'));
+    // reflections: the same sky, with the average colour of the surroundings below the horizon
+    const box = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(5, 64, 32), this.dome('d.y > 0.0 ? skyColor(d) : mix(horizon * skyPower, ground, min(1.0, -d.y * 6.0))'));
     box.add(dome);
     const gen = new THREE.PMREMGenerator(this.r);
-    scene.environment = gen.fromScene(box, 0, 0.1, 20).texture;
+    this.env = gen.fromScene(box, 0, 0.1, 20); scene.environment = this.env.texture;
     gen.dispose(); dome.geometry.dispose(); dome.material.dispose();
   }
 

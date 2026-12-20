@@ -47,11 +47,18 @@ Needing a change in somebody else's file: make it as small as possible and say s
 ## What the parts agree on
 
 - **The map itself** is the object described at the top of `shared/maps/build.js`, listed in `shared/maps/index.js`.
-- **How it looks** is `client/maps/<id>.json`: `models` (names in `public/models`, in drawing order), `light` (sun, power, color,
-  sky, skyMax), `sets` and `materials` as in `client/materials.json`, `near` (the box players can see well, for the sharp shadow),
-  `far` (the box for the wide one), `people` (the box people move in), `sea` or null. `art/pack.py` writes what it measured from
-  the scans and the sky to `client/maps/<id>.surfaces.json`. Baked light is `public/models/<id>.light.bin`, the sky
-  `public/textures/<id>.sky.avif`.
+- **How it looks** is `client/maps/<id>.json`, read by `client/place.js` (`dock.json` is the example). Boxes are `[[x, y, z], [x, y, z]]`,
+  lowest corner first.
+  - `models`: names in `public/models`, in drawing order. `scenery`: those of them too far away to be hit, so nothing looks for bullet holes there.
+  - `light`: `sun` (the way to it), `power`, `color`, `sky`, `skyMax`, and `ground`, the light coming up from outside the baked box.
+  - `sets` and `materials`: the scans with their size in metres, and at most 28 finishes made of them.
+  - `near`: the box players can see well, for the sharp shadow. `far`: the box for the wide one. `people`: the box people move in.
+  - `sea`: `{ y, dry: [x0, x1, z0, z1] }`, the water's height and the rectangle it stays out of, or null.
+  - `fly`: `[x, y, z]`, the camera's round behind the menu: how far out, how high, how far out. Without it, above all roofs.
+  - `dressed`: while only one corner has models, the box they fill. Solids with their middle outside it are still drawn plain.
+
+  `art/pack.py` writes what it measured from the scans and the sky to `client/maps/<id>.surfaces.json`. Baked light is
+  `public/models/<id>.light.bin` (needed as soon as there are models), the sky `public/textures/<id>.sky.avif`.
 - **Material numbers.** A vertex holds the number of its material. Things held or worn (`gear`) start at 28, right after the dock's
   28 materials, in models that are already built. That number must not move: a map has its own list of at most 28.
 - **Textures are per map.** Nobody downloads the town's scans to play the dock.

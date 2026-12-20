@@ -1,4 +1,5 @@
-// A map nobody has dressed yet: its solids as they are, one colour for each `mat`, so what you see is exactly what stops a bullet.
+// A map nobody has dressed yet, or the part of it that is not finished: its solids as they are, one colour for each `mat`, so what
+// you see is exactly what stops a bullet.
 import * as THREE from 'three';
 import { solidTriangles } from '../shared/maps/build.js';
 import { lit } from './light.js';
@@ -10,11 +11,13 @@ const PAINT = {
 /** Any other name gets a quiet colour of its own, the same one every time. */
 const paint = (mat) => PAINT[mat] ?? `hsl(${[...String(mat)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)}, 26%, 58%)`;
 
-export function plainMesh({ solids }) {
-  const pos = [], color = [], c = new THREE.Color();
+/** but: leave out what has its middle in this box. */
+export function plainMesh({ solids }, but) {
+  const pos = [], color = [], c = new THREE.Color(), size = new THREE.Box3(), mid = new THREE.Vector3();
   for (const s of solids) {
     if (s.mat === 'bound') continue;
-    c.set(paint(s.mat)); for (const v of solidTriangles(s)) { pos.push(...v); color.push(c.r, c.g, c.b); }
+    const tris = solidTriangles(s); if (but?.containsPoint(size.setFromArray(tris.flat()).getCenter(mid))) continue;
+    c.set(paint(s.mat)); for (const v of tris) { pos.push(...v); color.push(c.r, c.g, c.b); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));

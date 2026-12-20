@@ -18,11 +18,12 @@ export class Game {
     this.live = false;              // false while a menu is open: the world runs, your hands don't
     this.assist = new Assist();
     this.orbit = 0;
-    // round the edge of the map, above every roof. The dock's crane may stick out
-    this.high = world.map.id === 'dock' ? 15.5 : 4 + Math.max(...world.map.solids.filter((s) => s.mat !== 'bound').flatMap((s) => (s.kind === 'mesh' ? s.tris.map((v) => v[1]) : s.kind === 'box' ? s.y + s.h : s.y1)));
     this.onRound = () => {};        // practice is over: who won
-    this.reset(world.map.spawns[0][1]);
+    this.enter(world);
   }
+
+  /** Onto another map. */
+  enter(world) { this.world = this.view.world = world; this.reset(world.map.spawns[0][1]); }
 
   reset(at) {
     this.p = newPlayer(at);
@@ -49,9 +50,9 @@ export class Game {
     this.hud.show(true);
   }
 
-  /** One tick of the bots, and what came of it. Nobody is shot while the menu is open. */
+  /** One tick of the bots, and what came of it. Nobody is shot while the menu is open, or before the map is there to see. */
   fight() {
-    const g = this.bots, you = g.you; if (!this.live) return;
+    const g = this.bots, you = g.you; if (!this.live || !this.view.on) return;
     you.p = this.p; you.yaw = this.yaw; you.pitch = this.pitch; const ev = [...(this.mine ?? []), ...g.step()]; this.mine = null;
     for (const { shot, kill, spawn, over } of ev) {
       if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit);
@@ -299,7 +300,7 @@ export class Game {
 
   flyover(dt) {
     this.orbit += dt * 0.035;
-    const a = this.orbit + 0.6, { x, z } = this.world.map.grid, pos = [Math.cos(a) * (x - 2.5), this.high, Math.sin(a) * (z - 1.5)];
+    const a = this.orbit + 0.6, [x, y, z] = this.view.place?.look.fly ?? [0, 0, 0], pos = [Math.cos(a) * x, y, Math.sin(a) * z];
     this.view.aim(pos, Math.atan2(pos[0], pos[2]), -0.34, 0, View.vfov(80));
     this.view.render(dt, false);
   }

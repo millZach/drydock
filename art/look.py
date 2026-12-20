@@ -1,4 +1,4 @@
-"""Blender side of the surfaces in client/materials.json, the daylight, and quick check renders.
+"""Blender side of the surfaces in client/maps/dock.json, the daylight, and quick check renders.
 
     blender -b --factory-startup -P art/look.py -- <module> [--view x,y,z,tx,ty,tz] [--out file.png] [--samples 64] [--size 1280x720] [--lens 35]
 
@@ -15,7 +15,7 @@ from mathutils import Vector
 
 ART = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-SRC, TABLE = ART / 'src', json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
+SRC, TABLE = ART / 'src', json.loads((ART.parent / 'client' / 'maps' / 'dock.json').read_text(encoding='utf-8'))
 LIGHT = TABLE['light']
 SUN_DIR = Vector(LIGHT['sun']).normalized()               # toward the sun, game axes: 48 degrees up
 SUN_STRENGTH, SKY_STRENGTH = LIGHT['power'], LIGHT['sky']
