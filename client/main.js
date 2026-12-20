@@ -38,6 +38,7 @@ async function play() {
 }
 function pause() {
   if (screen !== null) return;
+  if (game.killcam) return game.killcam.skip();
   $('pause-title').textContent = game.mode === 'match' ? 'Match running' : 'Practice range';
   $('pause-sub').textContent = game.mode === 'match' ? 'The match does not stop while this is open.' : place === 'queue' || place === 'joining' ? 'You are still in the queue.' : '';
   show('pause');
@@ -76,13 +77,13 @@ const lobby = {
 };
 const room = {
   wait() { foundAt = 0; alone = true; if (place !== 'joining') place = 'room'; },
-  found(m) { foundAt = performance.now() + m.ms; foundName = m.name; place = 'found'; sound.play('found', { gain: 0.9 }); if (screen === 'over') { game.practice(); play(); } },
+  found(m) { foundAt = performance.now() + m.ms; foundName = m.name; place = 'found'; sound.play('found', { gain: 0.9 }); if (game.over && game.mode === 'practice') { game.practice(); play(); } },
   lost: again,
   full() { stop('That match is full, or over. Ask for a new link.'); },
   closed() { lobby.closed(); },
   close() {
     if (place === 'joining') again();
-    else if (screen === 'over' && game.mode === 'match') room.rivalGone();
+    else if (game.over && game.mode === 'match') room.rivalGone();
     else stop('The connection was lost.');
   },
   start(m) { foundAt = 0; place = 'match'; rival = m.names[1 - m.you]; game.start(m); play(); },
@@ -92,14 +93,12 @@ const room = {
   kill(m) { game.onKill(m); },
   spawn(m) { game.onSpawn(m); },
   over(m) {
-    game.over = true;
     const me = game.side, won = m.winner === me;
     $('over-title').textContent = m.winner < 0 ? 'Draw' : won ? 'You won' : 'You lost';
     $('over-sub').textContent = m.why === 'left' ? `${rival} left the match.` : `${m.score[me]} to ${m.score[1 - me]} against ${rival}`;
     game.score = m.score; scores($('over-stats'), game.table().map((r) => { const s = m.stats[r.side]; return { ...r, h: s.heads, s: s.shots, hit: `${Math.round(s.hits / Math.max(1, s.shots) * 100)}%` }; }));
     $('again').disabled = m.why === 'left'; $('again').textContent = 'Rematch';
-    hud.show(false);
-    show('over');
+    game.finale(m.film, result);
   },
   rivalReady() { $('over-sub').textContent = `${rival} wants a rematch.`; },
   rivalGone() { const left = $('again').disabled && /left/.test($('over-sub').textContent); $('again').disabled = true; if (!left) $('over-sub').textContent = `${rival} went back to the lobby.`; },
@@ -107,14 +106,15 @@ const room = {
 const net = new Net(lobby, room);
 const world = new World();
 const game = new Game({ world, view, input, hud, sound, net });
-view.busy = () => game.mode === 'match' && !game.over;
+view.busy = () => game.mode === 'match' && (!game.over || !!game.killcam && !game.killcam.ended);
+const result = () => { hud.show(false); show('over'); };
 /** Somebody has enough kills against the bots. */
-game.onRound = (by) => {
+game.onRound = (by, film) => {
   const all = game.table(), at = ['first', 'second', 'third', 'fourth', 'fifth', 'last'][all.findIndex((r) => r.me)];
   $('over-title').textContent = by.you ? 'You won' : `${by.name} won`;
   $('over-sub').textContent = `${by.you ? `First to ${game.limit} kills.` : `You came ${at}.`}${place === 'queue' || place === 'joining' ? ' You are still in the queue.' : place === 'room' ? ' Your friend is not here yet.' : ''}`;
   scores($('over-stats'), all); $('again').disabled = false; $('again').textContent = 'Play again';
-  hud.show(false); show('over');
+  game.finale(film, result);
 };
 
 // ---- buttons

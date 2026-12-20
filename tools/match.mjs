@@ -30,6 +30,13 @@ try {
   console.log(`lag ${LAG}: ${shots} shots at a moving head: ${JSON.stringify(got)}; corrections`, await get(a, () => drydock.game.corrections || 0), await get(b, () => drydock.game.corrections || 0));
   check(agreed === shots, `the server agreed with the shooter's screen on ${agreed} of ${shots} shots`);
   check(got.head / shots >= 0.9, 'at least 9 in 10 shots that were on the head counted as head shots');
+  // the last kill: the body falls, then both see it again through the winner's eyes, and either may skip it
+  await until(a, () => drydock.game.foe?.dead && drydock.view.avatars[0].fall === 1); check(await get(a, () => !drydock.game.killcam), 'the loser is on the ground before anything else happens');
+  for (const p of [a, b]) await until(p, () => drydock.game.killcam); const film = (p) => get(p, () => { const { own, rest, shot, ...f } = drydock.game.killcam.film; return JSON.stringify([f, shot, own[shot], rest[0].at[shot]]); });
+  check(await film(a) === await film(b), 'both see the same final kill'); check(await get(b, () => document.getElementById('film-who').textContent.startsWith('Rook, headshot') && drydock.screen === null), 'it says whose it is');
+  const skipped = (async () => { await b.waitForTimeout(1300); await b.keyboard.press('KeyF'); await until(b, () => drydock.screen === 'over'); return get(b, () => drydock.game.killcam.t); })();
+  await until(a, () => drydock.game.killcam.f > drydock.game.killcam.film.shot + 14); await shot(a, '19-final-kill'); check(await get(a, () => { const k = drydock.game.killcam, f = k.film, c = drydock.view.camera, v = f.rest[0].at[Math.floor(k.f)], d = [v[0] - c.position.x, v[1] + 0.9 - c.position.y, v[2] - c.position.z], l = Math.hypot(...d), e = c.matrixWorld.elements; return (-e[8] * d[0] - e[9] * d[1] - e[10] * d[2]) / l > 0.99; }), 'the winner’s eyes stay on the one who falls');
+  check(await skipped < 3, `a key skips it, after ${(await skipped).toFixed(1)} s`);
   for (const p of [a, b]) await until(p, () => drydock.screen === 'over');
   await shot(a, '20-won'); await shot(b, '21-lost');
   check(await get(b, () => document.getElementById('over-title').textContent) === 'You lost', 'the loser is told so');

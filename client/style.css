@@ -34,6 +34,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
 #feed { top: 20px; right: 22px; text-align: right; font-size: 15px; }
 #mine { left: 22px; bottom: 60px; display: flex; gap: 18px; font-size: 13px; line-height: 1.25; } #mine b { display: block; font-size: 24px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 #board { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 540px; max-width: 92vw; padding: 22px 28px 26px; background: var(--panel); text-shadow: none; } #hud.reading :is(#banner, #note, #cross, #marker) { visibility: hidden; }
+/* the final kill cam: black bars, whose kill it is, and nothing else of the hud */
+#hud.filming > :not(#film, #cross, #marker) { visibility: hidden; }
+#film { inset: 0; animation: cut .35s ease-out; } #film::before, #film::after { content: ''; position: absolute; left: 0; right: 0; height: 11vh; background: #08090a; } #film::before { top: 0; } #film::after { bottom: 0; }
+#film > * { position: absolute; z-index: 1; left: 0; right: 0; height: 11vh; display: grid; place-items: center; } #film b { top: 0; font-size: 30px; font-weight: 600; } #film span { bottom: 0; font-size: 22px; } #film small { bottom: 0; padding-right: 24px; justify-items: end; font-size: 14px; color: var(--dim); }
+@keyframes cut { from { background: #08090a; } to { background: transparent; } }
 #life { left: 22px; bottom: 26px; width: 210px; }
 #life div { height: 7px; background: rgba(0, 0, 0, .45); margin-top: 5px; }
 #life .breath { height: 3px; } #life i { display: block; height: 100%; background: var(--ink); width: 100%; } #life .low { background: var(--rust-hi); }
