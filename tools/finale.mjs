@@ -22,7 +22,7 @@ try {
       run(t.p, i); const [yaw, pitch] = aimAt(g.p, { ...t.p, ...g.targets[0] }), late = Math.exp(-Math.max(0, i - 60) / 18), scope = i > 80; g.yaw = yaw + 0.5 * late * (i < 60 ? 1.4 : 1); g.pitch = pitch - 0.05 * late;
       if (part === 'body' && t.p.hp === 100) t.p.hp = 60; if (i > 170) { const [y, q] = aimAt({ x: g.cam.pos[0], y: g.cam.pos[1] - g.p.eye, z: g.cam.pos[2], eye: g.p.eye }, g.targets[0]); g.yaw = y - g.cam.offY; g.pitch = q - g.cam.offP; }
       step({ mx: i < 60 ? 1 : 0, mz: i < 60 ? 1 : 0.3, sprint: i < 60, scope, steady: true, fire: i > 175 }); g.trigger &&= { ...g.trigger, yaw: g.yaw, pitch: g.pitch };
-    } else for (let i = 0; i < 260 && !G.winner; i++) {
+    } else for (let i = (g.yaw = aimAt(g.p, t.p)[0], 0); i < 260 && !G.winner; i++) {
       const [yaw, pitch] = aimAt(t.p, g.p); t.yaw = yaw + 0.4 * Math.exp(-i / 25); t.pitch = pitch; t.p.ads = Math.min(1, Math.max(0, (i - 60) / 17)); t.was = { ...t.p }; step({ mx: Math.sin(i / 25) });
       if (i === 200) { const d = [g.p.x - t.p.x, g.p.y + g.p.eye + 0.05 - t.p.y - t.p.eye, g.p.z - t.p.z], l = Math.hypot(...d); t.yaw = yaw; t.p.bolt = 1; G.out = []; G.shoot(t, { o: [t.p.x, t.p.y + t.p.eye, t.p.z], d: d.map((v) => v / l) }); g.mine = G.out; }
     }
