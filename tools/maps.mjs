@@ -19,7 +19,7 @@ function yard({ layout }) {
 MAPS.yard = yard(build); MATCH.kills = 1;
 const at = process.argv.indexOf('--port'); process.env.PORT = at < 0 ? '5189' : process.argv[at + 1]; process.argv.push('--dev', '--url', `http://127.0.0.1:${process.env.PORT}`);
 await import('../server/index.js');
-const { check, done, duel, get, player, problems, shot, snipe, until, walkTo } = await import('./lib.mjs');
+const { check, done, duel, get, pad, player, problems, shot, snipe, until, walkTo } = await import('./lib.mjs');
 
 /** Somebody whose second map does not arrive until arrive() is called. query: what stands behind the address, such as the map they keep to. */
 async function person(name, query = '') {
@@ -61,5 +61,12 @@ try {
   const c = await person('Wren', /#.*/.exec(await b.inputValue('#link'))[0]); await c.click('#join');
   await b.click('#friend-range'); await text(b, 'note', 'Your friend is still loading Test Yard'); await shot(b, '54-friend-loading');
   c.arrive(); for (const p of [b, c]) await drawn(p, 'yard'); check(true, 'the host asked for the yard, and the match waited until the guest had it'); await shot(c, '55-guest');
+
+  // ---- with a controller, and a map that is still on its way
+  const d = await person('Merlin'), { tap } = await pad(d), behind = () => get(d, () => drydock.view.place?.map.id); await get(d, () => document.getElementById('range').focus());
+  await tap(13, () => document.activeElement.id === 'range-map'); await tap(0, () => /Test Yard/.test(document.activeElement.textContent));
+  check(await behind() === 'dock', 'a map chosen before it has arrived: the menu still stands in front of the dock'); d.arrive();
+  await until(d, () => drydock.view.on && drydock.view.place?.map.id === 'yard'); check(await get(d, () => drydock.screen) === 'home', 'and in front of the yard as soon as that is here');
+  await tap(12, () => document.activeElement.id === 'range'); await tap(0, () => drydock.screen === null && drydock.game.mode === 'practice'); check(await behind() === 'yard', 'practice starts there, all with the controller');
 } catch (e) { problems.push(`stopped: ${e.stack}`); }
 await done();

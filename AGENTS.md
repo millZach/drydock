@@ -19,7 +19,8 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
   `Game.frame` moves every shot by a frame of mouse travel.
 - **What you see is what stops a bullet.** The map's meshes and its collision come from the same list
   (`shared/maps/<id>.js`). Move a model and its collision together, then run `node tools/fit.mjs`: it fires shots
-  at the art and at the collision and compares them.
+  at the art and at the collision and compares them. `node tools/sink.mjs` walks a player into everything:
+  nobody may stand with the body inside a drawn wall.
 - **The soldier's head is drawn where head shots count.** `client/soldier.js` places the head first, from
   the eye height the server sends, and hangs the body from it. Keep it in step with `shared/hit.js`.
 - **`shared/nav.js` learns where people can walk from the collision itself.** Bots move on it and everyone comes back
@@ -78,6 +79,7 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     node tools/gait.mjs name                    # how soldiers move: a sheet of pictures, --film 1 for a film, --check 1 for numbers
     python art/gait.py                          # client/gait.json again, from the recordings in art/src/mocap
     sh tools/frames.sh                          # the bolt and the reload, frame by frame
+    python -I tools/sounds.py                   # Hill Town's recordings, from their sources into public/audio
     sh tools/pair.sh                            # both rifles from the same views, side by side
 
 Hill Town is built on its own collision. `art/front.py` reads the solids of `shared/maps/hilltown.js` and decides what goes on every wall
@@ -112,7 +114,7 @@ and `soldier far` for anyone small on the screen and for every shadow.
 
 `art/marks.py` draws every painted number and sign into one atlas. Changing it moves the others, so rebuild
 every model that has marks. How a map looks (models, finishes, sun, sea, shadow boxes) is `client/maps/<id>.json`, read by
-`client/place.js`; `docs/hilltown.md` lists the parts. `client/materials.json` names the finishes of things held or worn
+`client/place.js`; `docs/hilltown.md` lists the parts. How it sounds is `client/maps/<id>.sounds.json`. `client/materials.json` names the finishes of things held or worn
 (`gear.js`). `client/light.js` draws sun, shade, sky and haze.
 
 Every open map is loaded in the background, but only one at a time is on the graphics card: `Place.show` puts it there and
@@ -121,7 +123,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
 ## Prove a change
 
     npm test                                    # rules, server, lobby
-    node tools/play.mjs                         # two browsers: lobby, practice, match, private link
+    node tools/play.mjs                         # two browsers: lobby, practice, match, private link, a link pasted into an open tab
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
     node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere
@@ -129,13 +131,14 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
     node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server
+    node tools/hear.mjs --map hilltown          # can a step be heard over the sea? do loops jump, do shots clip? leaves recordings in tools/out
     node tools/perf.mjs                         # frame rate; run it alone
     node tools/first.mjs --mbps 25              # how long a new visitor waits
     node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone
 
 `?map=<id>` in the address starts on that map, also one with `open: false` (practice only), and keeps the page to it when it is
 open. The checks use it: `--map <id>` for `match`, `bots`, `perf`, `first`, `see`, `look`, `clip` and `ghost`, the dock without it;
-`node tools/fit.mjs <id>` and `node tools/nav.mjs <id>` take the name alone.
+`node tools/fit.mjs <id>`, `node tools/sink.mjs <id>` and `node tools/nav.mjs <id>` take the name alone.
 
 The tools need a running server (`--url` for another one) and use installed Edge. Several agents share this computer, so start
 anything with a browser or Blender through `tools/turn.mjs`, which waits for a free place: `node tools/turn.mjs browsers -- node tools/play.mjs`.

@@ -3,6 +3,7 @@
 // are. show() puts one on the graphics card, which has room for one at a time, and hide() takes it off again.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
+import { recordings } from './audio.js';
 import { FILES } from './files.js';
 import { openLight, readLight } from './light.js';
 import { readModel } from './model.js';
@@ -21,7 +22,7 @@ export function lookOf(map) {
   const people = own.people ? box(own.people) : box([[-x - 1, all.min.y, -z - 1], [x + 1, all.max.y + 3, z + 1]]);
   return {
     models: [], scenery: [], sets: {}, materials: {}, light: told(from).light, sea: null, fly: [x - 2.5, people.max.y + 1, z - 1.5], ...own,
-    from, means, air, bare, people, near: own.near ? box(own.near) : all, far: own.far ? box(own.far) : all,
+    from, means, air, bare, people, sounds: told(`${map.id}.sounds`) ?? null, near: own.near ? box(own.near) : all, far: own.far ? box(own.far) : all,
   };
 }
 
@@ -54,6 +55,7 @@ export class Place {
       ...models.map((name, i) => async () => { this.meshes[i] = (await readModel(await this.bytes(`models/${name}.bin`, wait), wait)).meshes; }),
       ...(models.length ? [async () => { this.light = await readLight(await this.bytes(`models/${look.from}.light.bin`, wait), wait); }] : []),
       ...[`textures/${look.from}.sky.avif`, ...scans.files('.1k.avif')].map((f) => () => this.file(f)),
+      ...recordings(look.sounds).map((n) => () => this.file(`audio/${n}.ogg`).catch(() => {})),                       // a map can do without
     ], all = jobs.length;
     await Promise.all(Array.from({ length: rest ? 2 : all }, async () => { while (jobs.length) { const job = jobs.shift(); if (!this.hurry) await rest(); await job(); this.part = ++done / all; } }));
     if (!models.length) this.light = openLight(look);

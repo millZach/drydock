@@ -46,7 +46,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
 #net { right: 24px; bottom: 62px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 /* ---- menus */
-#menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 5vh 6vw; overflow: auto;
+#menu { position: fixed; inset: 0; display: flex; align-items: center; align-items: safe center; justify-content: space-between; gap: 32px; padding: 5vh 6vw; overflow: auto;
   background: linear-gradient(90deg, rgba(20, 24, 26, .62), rgba(20, 24, 26, .12) 70%); }
 .panel { width: 340px; max-width: 100%; flex: none; background: var(--panel); padding: 28px; }
 h1 { font-size: 46px; line-height: 1; margin: 0 0 10px; font-weight: 600; letter-spacing: -.01em; } h2 { font-size: 30px; line-height: 1.1; margin: 0 0 8px; font-weight: 600; }

@@ -1,0 +1,18 @@
+{
+  "_about": "How Hill Town sounds. A map without such a file sounds like the dock and has no bed. ground: what steps, landings, hard landings (fall) and bullets sound like on each `mat` of shared/maps/hilltown.js; whatever is missing is the dock's. bed: what can be heard without anybody doing anything, far below a footstep; every part has a gain, as loud as at `near` metres when it has a place. A `loop` never stops: along is the line it comes from, the nearest point of it; high is where it begins and where it is whole, by the height of the ear; gust is how much it comes and goes. The others come by every so many seconds: fly is how far off they start and how high above you, and they cross to the other side; at is a fixed place. Measure after a change: node tools/hear.mjs.",
+  "ground": {
+    "stone": { "mats": ["quay", "paving", "steps", "stone"], "step": ["step_stone_1", "step_stone_2", "step_stone_3", "step_stone_4"], "land": ["land_stone"], "fall": ["fall_stone"], "hit": ["hit_stone_1", "hit_stone_2", "hit_stone_3"] },
+    "lime": { "mats": ["plaster", "roof", "parapet", "church"], "land": ["land_stone"], "fall": ["fall_stone"], "hit": ["hit_plaster_1", "hit_plaster_2", "hit_plaster_3"] },
+    "wood": { "mats": ["timber", "trunk", "crate", "boat", "stall"], "step": ["step_wood_1", "step_wood_2", "step_wood_3", "step_wood_4"], "land": ["land_wood"], "fall": ["fall_wood"], "hit": ["impact_wood_1", "impact_wood_2"] },
+    "earth": { "mats": ["planter"], "step": ["step_soil_1", "step_soil_2", "step_soil_3"], "hit": ["hit_plaster_1", "hit_plaster_2", "hit_plaster_3"] },
+    "tile": { "mats": ["tile"], "hit": ["hit_tile"] },
+    "bell": { "mats": ["bell"], "hit": ["bell"] }
+  },
+  "bed": [
+    { "loop": "sea", "gain": 0.036, "along": [[-32, 26], [32, 26]], "y": -0.8, "near": 10 },
+    { "loop": "wind", "gain": 0.025, "high": [2, 14], "gust": 0.6 },
+    { "some": ["swifts_1", "swifts_2"], "every": [25, 80], "gain": 0.09, "fly": [45, 22], "near": 10 },
+    { "some": ["gull"], "every": [50, 150], "gain": 0.066, "fly": [60, 18], "near": 10 },
+    { "some": ["bell"], "every": [240, 480], "gain": 0.12, "at": [-150, 30, -90], "near": 40 }
+  ]
+}
