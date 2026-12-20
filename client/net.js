@@ -96,6 +96,6 @@ export class Net {
     const k = n === p || jumped ? 0 : Math.max(0, Math.min(1, (t - p.t) / (n.t - p.t)));
     const m = (j) => A[j] + (B[j] - A[j]) * k;
     const yaw = A[3] + Math.atan2(Math.sin(B[3] - A[3]), Math.cos(B[3] - A[3])) * k;
-    return { x: m(0), y: m(1), z: m(2), yaw, pitch: m(4), eye: m(5), ads: m(6), dead: !!A[7], slide: !!A[8], bolt: !!A[9], ground: !!A[10] };
+    return { x: m(0), y: m(1), z: m(2), yaw, pitch: m(4), eye: m(5), ads: m(6), dead: !!A[7], slide: !!A[8], bolt: !!A[9], ground: !!A[10], gun: A[11] };
   }
 }

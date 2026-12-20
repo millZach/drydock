@@ -5,7 +5,7 @@ export const TICK = 60;
 export const DT = 1 / TICK;
 
 /** Button bits inside a command. */
-export const BTN = { JUMP: 1, CROUCH: 2, SPRINT: 4, SCOPE: 8, ZOOM: 16, RELOAD: 32 };
+export const BTN = { JUMP: 1, CROUCH: 2, SPRINT: 4, SCOPE: 8, ZOOM: 16, RELOAD: 32, RIFLE: 64, PISTOL: 128 };
 
 export const MOVE = {
   radius: 0.34,
@@ -54,6 +54,27 @@ export const GUN = {
   range: 250,
   bodyDamage: 60,       // two body shots; a head shot always kills
   flinch: 0.25,         // s a hit keeps you out of the scope
+  draw: 0.5,            // s to put the pistol away and have the rifle up
+};
+
+/** The pistol everyone carries, for up close: three body shots, two if one is a head shot, one on somebody the rifle has hit. */
+export const PISTOL = {
+  mag: 10,
+  gap: 0.15,            // s between shots, one per pull of the trigger
+  reload: 1.5,
+  draw: 0.35,           // s to have it up after the rifle
+  scopeIn: 0.13,        // over its sights
+  scopeOut: 0.12,
+  aimedMul: 0.85,       // walking speed over the sights
+  zoom: 1.25,
+  hipSpread: 1.3,       // degrees, as for the rifle
+  moveSpread: 1.2,
+  airSpread: 1.4,
+  bodyDamage: 40,
+  headDamage: 80,
+  near: 15,             // m up to which it does all of that
+  far: 40,              // m from which it does only the share `least`
+  least: 0.35,
 };
 
 export const LIFE = { hp: 100, regenDelay: 5, regenRate: 45, respawn: 2.5 };

@@ -7,6 +7,8 @@ export const FIELDS = [
   { k: 'fov', label: 'Field of view', min: 70, max: 110, step: 1, def: 90 },
   { k: 'rifle', label: 'Rifle', options: ['a', 'b'], def: 'a' },
   { k: 'quality', label: 'Graphics', options: ['high', 'medium', 'low'], def: 'high' },
+  { k: 'rate', label: 'Frame rate', options: ['monitor', '60', '120', '240'], names: ['As fast as the monitor', '60', '120', '240'], def: 'monitor' },
+  { k: 'count', label: 'Show frame rate', def: false },
   { k: 'volume', label: 'Volume', min: 0, max: 1, step: 0.05, def: 0.7 },
   { k: 'assist', label: 'Controller aim assist', def: true },
   { k: 'invertY', label: 'Invert look', def: false },

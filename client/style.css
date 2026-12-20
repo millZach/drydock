@@ -10,9 +10,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .25s; } #view.away { opacity: 0; transition: none; }
 
 /* ---- scope */
-#scope { position: fixed; inset: 0; opacity: 0; pointer-events: none; display: grid; place-items: center;
-  background: radial-gradient(circle at center, transparent 0 45.4vh, rgba(8, 9, 10, .9) 46vh, #08090a 46.6vh); }
-#scope svg { width: 92vh; height: 92vh; }
+#scope { position: fixed; inset: 0; pointer-events: none; display: grid; place-items: center; }
+#sight { width: 92vmin; height: 92vmin; opacity: 0; }
+#rate { position: fixed; left: 18px; top: 12px; z-index: 1; pointer-events: none; color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 22, 12, .75)); }
 
@@ -42,8 +42,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
 #life { left: 22px; bottom: 26px; width: 210px; }
 #life div { height: 7px; background: rgba(0, 0, 0, .45); margin-top: 5px; }
 #life .breath { height: 3px; } #life i { display: block; height: 100%; background: var(--ink); width: 100%; } #life .low { background: var(--rust-hi); }
-#ammo { right: 24px; bottom: 18px; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; } #ammo small { font-size: 16px; color: var(--dim); }
-#net { right: 24px; bottom: 62px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#ammo { right: 24px; bottom: 18px; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; text-align: right; } #ammo b { font-weight: inherit; }
+#arms { display: flex; gap: 14px; justify-content: flex-end; margin-bottom: 8px; font-size: 14px; } #arms span { opacity: .45; } #arms i { font-style: normal; opacity: .7; } .rifle #arms :first-child, .pistol #arms :last-child { opacity: 1; }
+#net { right: 24px; bottom: 88px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 /* ---- menus */
 #menu { position: fixed; inset: 0; display: flex; align-items: center; align-items: safe center; justify-content: space-between; gap: 32px; padding: 5vh 6vw; overflow: auto;

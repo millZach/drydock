@@ -1,16 +1,19 @@
 // The player loop: read input, run ticks ahead of the server, correct when it disagrees, draw.
-import { BTN, DT, GUN, LIFE, MATCH } from '../shared/config.js';
+import { BTN, DT, GUN, LIFE, MATCH, PISTOL } from '../shared/config.js';
 import { newPlayer, stepPlayer, canFire, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 import { Skirmish } from '../shared/bots.js';
-import { View, magOf } from './view.js';
+import { View } from './view.js';
+import { Zoom, magOf } from './optics.js';
+import { RELOAD } from './pistol.js';
+import { weapon } from './hud.js';
 import { Assist } from './assist.js';
 import { Killcam } from './killcam.js';
 import { settings } from './settings.js';
 
 const RAD = Math.PI / 180, MOUSE = 0.0022, STICK = 3.7;
 const lerp = (a, b, k) => a + (b - a) * k;
-const CLOSE = { x: 0.01, y: 0.01, z: 0.01, vx: 0.05, vy: 0.05, vz: 0.05, ads: 0.05, bolt: 0.03, reload: 0.03, flinch: 0.03, hp: 1, ammo: 0, dead: 0, crouch: 0 };
+const CLOSE = { x: 0.01, y: 0.01, z: 0.01, vx: 0.05, vy: 0.05, vz: 0.05, ads: 0.05, bolt: 0.03, reload: 0.03, flinch: 0.03, hp: 1, ammo: 0, gun: 0, draw: 0.03, gap: 0.03, clip: 0, dead: 0, crouch: 0 };
 
 export class Game {
   constructor({ world, view, input, hud, sound, net }) {
@@ -35,7 +38,8 @@ export class Game {
     this.kick = { p: 0, y: 0, vp: 0, vy: 0 };
     this.sway = { p: 0, y: 0 }; this.swayT = 0; this.scopedFor = 0; this.breath = 1; this.winded = 0;
     this.dip = 0; this.dipV = 0; this.hurt = 0; this.stride = 0; this.foeStride = 0;
-    this.trigger = null; this.shot = null; this.taps = {};
+    this.trigger = null; this.shot = this.felt = null; this.heard = false; this.taps = {}; this.spun = 0;
+    this.ads = 0; this.zoom = new Zoom(); this.mag = 1;         // the scope as it is drawn
     this.cam = { pos: [at.x, at.y + this.p.eye, at.z], t: 0, offP: 0, offY: 0 };
     this.foe = null; this.killcam = null; this.hud.film(null);
   }
@@ -60,8 +64,8 @@ export class Game {
     const g = this.bots, you = g.you; if (!this.live || !this.view.on) return;
     you.p = this.p; you.yaw = this.yaw; you.pitch = this.pitch; const ev = [...(this.mine ?? []), ...g.step()]; this.mine = null;
     for (const { shot, kill, spawn, over, film } of ev) {
-      if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit);
-      if (kill) this.killed(kill.by.name, kill.who.name, kill.head, kill.dist, kill.by.you, kill.who.you);
+      if (shot && !shot.by.you) this.shotAt(shot.o, shot.end, shot.n, shot.hit?.you ? (shot.head ? 2 : 1) : 0, !!shot.hit, shot.gun);
+      if (kill) this.killed(kill.by.name, kill.who.name, kill.gun, kill.head, kill.dist, kill.by.you, kill.who.you);
       if (kill?.assists.includes(you) && !this.p.dead) this.hud.note('Assist', 1.2);
       if (spawn?.you) this.arrive(spawn.at);
       if (over) { this.over = true; this.onRound(over, film); }
@@ -89,14 +93,14 @@ export class Game {
   }
 
   onShot(m) {
-    if (m.by !== this.side) this.shotAt(m.o, m.end, m.n, m.hit, !!m.hit);
+    if (m.by !== this.side) this.shotAt(m.o, m.end, m.n, m.hit, !!m.hit, m.g);
     else if (m.hit) this.struck(m.end, m.hit === 2);
   }
 
   /** Somebody else fired. you: 0 missed you, 1 body, 2 head. */
-  shotAt(o, end, n, you, flesh) {
-    this.sound.rifle(o, false);
-    this.view.flash([o[0], o[1] - 0.12, o[2]], end);
+  shotAt(o, end, n, you, flesh, gun) {
+    this.sound.gun(gun, o, false);
+    this.view.flash([o[0], o[1] - 0.12, o[2]], end, gun);
     if (n) this.hitWall(end, n); else if (flesh && !you) this.view.blood(end);
     if (you) { this.hurt = 1; this.kick.vp += 1.6; this.kick.vy += (Math.random() - 0.5) * 2; this.sound.play(you === 2 ? 'headshot' : 'flesh', { gain: 0.9 }); this.input.rumble(0.8, 160); }
   }
@@ -106,13 +110,13 @@ export class Game {
 
   onKill(m) {
     this.score = m.score; if (m.head) this.heads[m.by]++; const mine = m.by === this.side;
-    this.killed(this.names[m.by], this.names[1 - m.by], m.head, m.dist, mine, !mine);
+    this.killed(this.names[m.by], this.names[1 - m.by], m.g, m.head, m.dist, mine, !mine);
   }
 
-  killed(by, who, head, dist, mine, me) {
-    this.hud.feed(`${by} killed ${me && this.mode === 'practice' ? 'you' : who}, ${head ? 'headshot' : 'body shots'}, ${dist} m`);
+  killed(by, who, gun, head, dist, mine, me) {
+    this.hud.feed(`${by} killed ${me && this.mode === 'practice' ? 'you' : who}, ${weapon(gun, head)}, ${dist} m`);
     if (mine) this.hud.note(head ? `Headshot, ${dist} m` : `Kill, ${dist} m`, 1.6);
-    if (me) { this.hud.banner(`Killed by ${by}`, LIFE.respawn); this.hud.note(`${head ? 'Headshot' : 'Body shots'} from ${dist} m`, LIFE.respawn); }
+    if (me) { this.hud.banner(`Killed by ${by}`, LIFE.respawn); const how = weapon(gun, head); this.hud.note(`${how[0].toUpperCase()}${how.slice(1)} from ${dist} m`, LIFE.respawn); }
   }
 
   /** The server's word on where you are after command `a`. Accept it, then redo what came after. */
@@ -140,13 +144,16 @@ export class Game {
     if (this.killcam) return this.killcam.frame(dt);
     const want = this.live ? this.input.wants() : { mx: 0, mz: 0 };
     // a fast monitor draws frames with no tick in them, so presses wait here until a tick takes them
-    for (const k of ['jump', 'crouch', 'zoom', 'reload']) if (want[k]) this.taps[k] = true;
-    const p = this.p, base = View.vfov(settings.fov), vf = View.vfov(settings.fov, magOf(p.zoom, p.ads));
+    for (const k of ['jump', 'crouch', 'zoom', 'reload', 'rifle', 'pistol']) if (want[k]) this.taps[k] = true;
+    const p = this.p, other = p.gun ? 'rifle' : 'pistol'; if (want.swap) this.taps[other] = true;
+    // one flick of a wheel is several notches: it changes weapons once, and not at the end of a zoom
+    this.spun = Math.max(0, this.spun - dt); if (want.wheel) { if (want.scope && !p.gun) this.taps.zoom = true; else if (!this.spun) this.taps[other] = true; this.spun = 0.25; }
+    const base = View.vfov(settings.fov), vf = View.vfov(settings.fov, this.mag);
     const ratio = Math.tan(vf / 2) / Math.tan(base / 2);
     const y0 = this.yaw, p0 = this.pitch;
 
     if (this.live && !p.dead) {
-      const k = MOUSE * settings.sens * ratio * lerp(1, settings.scopeSens, p.ads), inv = settings.invertY ? -1 : 1;
+      const k = MOUSE * settings.sens * ratio * lerp(1, settings.scopeSens, p.gun ? 0 : this.ads), inv = settings.invertY ? -1 : 1;
       const c = this.input.click;
       if (want.fire) this.trigger = { left: 0.12, yaw: this.yaw - (c ? c.dx * k : 0), pitch: this.pitch - (c ? c.dy * k * inv : 0), now: true };
       this.yaw -= this.input.dx * k;
@@ -161,14 +168,16 @@ export class Game {
       if (canFire(p) && !this.frozen()) {
         this.shot = { o: this.cam.pos, yaw: (t.now ? t.yaw : this.yaw) + this.cam.offY, pitch: (t.now ? t.pitch : this.pitch) + this.cam.offP, t: this.cam.t };
         this.trigger = null;
-      } else if (p.ammo === 0 && p.reload <= 0 && t.now) this.sound.play('dry', { gain: 0.6 });
+      } else if ((p.gun ? p.clip : p.ammo) === 0 && p.reload <= 0 && t.now) this.sound.play('dry', { gain: 0.6 });
       if (this.trigger) { t.now = false; if ((t.left -= dt) <= 0) this.trigger = null; }
     }
 
     this.acc = Math.min(this.acc + dt, 0.1);
     const sent = [];
-    while (this.acc >= DT) { this.acc -= DT; sent.push(this.tick({ ...want, zoom: false, ...this.taps })); this.taps = {}; }
+    while (this.acc >= DT) { this.acc -= DT; sent.push(this.tick(this.asked(want))); this.taps = {}; }
     if (sent.length && this.mode === 'match') this.net.send({ t: 'c', c: sent });
+    // in practice a click between two ticks is seen and heard on this frame; the tick still decides what it hits
+    if (this.mode === 'practice' && this.live && !this.over && this.shot && !this.felt && !this.p.dead && this.p.reload <= 0 && !['reload', 'rifle', 'pistol'].some((k) => this.taps[k])) { this.felt = this.shot; this.feel(this.p.gun, !this.p.ground); }
 
     this.draw(dt, want, base, this.yaw - y0, this.pitch - p0);
   }
@@ -181,30 +190,41 @@ export class Game {
       const f = aimDir(this.yaw, this.pitch), off = (t) => { const x = t.x - e[0], y = t.y + t.eye * 0.8 - e[1], z = t.z - e[2]; return -(x * f[0] + y * f[1] + z * f[2]) / Math.hypot(x, y, z); };
       target = seen.sort((a, b) => off(a) - off(b))[0] ?? null;
     }
-    const a = this.assist.update(dt, { eye: this.cam.pos, yaw: this.yaw, pitch: this.pitch, target, strafing: Math.abs(s.lx) > 0.25, scoped: !!want.scope, zoom: magOf(p.zoom, p.ads) });
+    const a = this.assist.update(dt, { eye: this.cam.pos, yaw: this.yaw, pitch: this.pitch, target, strafing: Math.abs(s.lx) > 0.25, scoped: !!want.scope, zoom: this.mag });
     this.yaw += -s.rx * rate * a.slow + a.yaw;
     this.pitch += -s.ry * rate * 0.75 * a.slow * inv + a.pitch;
   }
 
-  tick(want) {
-    const p = this.p, frozen = this.frozen();
-    const cmd = {
-      s: ++this.seq, mx: want.mx, mz: want.mz, yaw: this.yaw, pitch: this.pitch,
-      b: (want.jump ? BTN.JUMP : 0) | (want.crouch ? BTN.CROUCH : 0) | (want.sprint ? BTN.SPRINT : 0) | (want.scope ? BTN.SCOPE : 0) | (want.zoom ? BTN.ZOOM : 0) | (want.reload ? BTN.RELOAD : 0),
+  /** What a tick is given: what is held now, and what was pressed since the last one. */
+  asked(want) { return { ...want, zoom: false, rifle: false, pistol: false, ...this.taps }; }
+  command(want, s) {
+    return {
+      s, mx: want.mx, mz: want.mz, yaw: this.yaw, pitch: this.pitch,
+      b: (want.jump ? BTN.JUMP : 0) | (want.crouch ? BTN.CROUCH : 0) | (want.sprint ? BTN.SPRINT : 0) | (want.scope ? BTN.SCOPE : 0) | (want.zoom ? BTN.ZOOM : 0) | (want.reload ? BTN.RELOAD : 0) | (want.rifle ? BTN.RIFLE : 0) | (want.pistol ? BTN.PISTOL : 0),
     };
+  }
+
+  tick(want) {
+    const p = this.p, frozen = this.frozen(), cmd = this.command(want, ++this.seq);
     if (this.shot) { cmd.f = this.shot; this.shot = null; }
+    this.heard = !!cmd.f && cmd.f === this.felt; this.felt = null; if (this.heard) cmd.b &= ~(BTN.RELOAD | BTN.RIFLE | BTN.PISTOL);      // a shot that was heard is fired, whatever was pressed after it
     this.prev = { ...p };
-    const ads = p.ads, bolt = p.bolt, reload = p.reload;
     const ev = stepPlayer(p, cmd, this.world, frozen);
     if (this.mode === 'match') { this.hist.push({ cmd, frozen, st: { ...p } }); if (this.hist.length > 180) this.hist.shift(); }
-    this.react(ev, { ads, bolt, reload });
+    this.react(ev, this.prev);
     if (this.mode === 'practice') this.fight();
     return cmd;
   }
 
-  /** What a rifle sounds like between two moments. */
+  /** What a weapon sounds like between two moments. */
   work(was, p) {
     const s = this.sound, crossed = (full, before, after, at) => full - before < at && full - after >= at;
+    if (p.gun !== was.gun) s.play(p.gun ? 'drawPistol' : 'drawRifle', { gain: 0.45 });
+    if (p.gun) {
+      if (p.reload > 0) { if (crossed(PISTOL.reload, was.reload, p.reload, RELOAD.out)) s.play('clipOut', { gain: 0.55 }); if (crossed(PISTOL.reload, was.reload, p.reload, RELOAD.in)) s.play('clipIn', { gain: 0.6 }); if (!p.clip && crossed(PISTOL.reload, was.reload, p.reload, RELOAD.slide)) s.play('slide', { gain: 0.5 }); }
+      if (was.ads === 0 && p.ads > 0) s.play('scopeIn', { gain: 0.2 });
+      return;
+    }
     if (p.bolt > 0) { if (crossed(GUN.bolt, was.bolt, p.bolt, 0.26)) { s.play('boltBack', { gain: 0.55 }); s.play('shell', { gain: 0.25, delay: 0.35 }); } if (crossed(GUN.bolt, was.bolt, p.bolt, 0.56)) s.play('boltHome', { gain: 0.55 }); }
     if (p.reload > 0) { if (crossed(GUN.reload, was.reload, p.reload, 0.4)) s.play('magOut', { gain: 0.6 }); if (crossed(GUN.reload, was.reload, p.reload, 1.35)) s.play('magIn', { gain: 0.6 }); if (crossed(GUN.reload, was.reload, p.reload, 1.7)) s.play('boltBack', { gain: 0.5 }); if (crossed(GUN.reload, was.reload, p.reload, 1.9)) s.play('boltHome', { gain: 0.5 }); }
     if (was.ads === 0 && p.ads > 0) s.play('scopeIn', { gain: 0.35 });
@@ -229,10 +249,15 @@ export class Game {
     else r = trace(this.world, o, d, foes);
     this.saw = r;      // what this screen says happened
     if (r.n) this.hitWall(r.end, r.n);
-    this.sound.rifle(null, true);
-    this.view.fired(this.p.ads);
-    this.kick.vp += flung ? 0.5 : 1.0; this.kick.vy += (Math.random() - 0.5) * 0.5;
-    this.input.rumble(1, 120);
+    if (!this.heard) this.feel(shot.gun, flung);
+  }
+
+  /** What the one who fires notices of it. */
+  feel(gun, flung) {
+    this.sound.gun(gun, null, true);
+    this.view.fired(this.ads);
+    this.kick.vp += gun ? 0.42 : flung ? 0.65 : 1.28; this.kick.vy += (Math.random() - 0.5) * (gun ? 0.3 : 0.5);
+    if (gun) { this.input.rumble(0.5, 70); this.sound.play('shell', { gain: 0.12, delay: 0.4 }); } else this.input.rumble(1, 120);
   }
 
   hitWall(at, n) {
@@ -241,9 +266,22 @@ export class Game {
     this.view.impact(at, n, h.solid.mat); this.sound.impact(h.solid.mat, at);
   }
 
+  /** The rifle between two ticks: in steps of a tick it would be seen to jerk on a fast monitor. One that has just fired did not half fire. */
+  held(q, p, k, dt) {
+    const run = (n) => (p[n] > q[n] ? p[n] : lerp(q[n], p[n], k)), far = this.zoom.update(dt, p.zoom, this.ads = lerp(q.ads, p.ads, k));
+    this.mag = magOf(this.view.rifle.shown ? PISTOL.zoom : far, this.ads);          // by what is up, which is the old one for the first half of a change
+    return { ...p, ads: this.ads, bolt: run('bolt'), reload: run('reload'), draw: run('draw') };
+  }
+
+  /** Against bots nobody else has to agree where you are. So the screen runs ahead to the next tick, by the same rules on a copy, instead of behind from the last. */
+  soon(want) {
+    if (this.mode !== 'practice' || this.p.dead || this.over || this.still) return null;
+    const to = Object.assign(this.ahead ??= {}, this.p); stepPlayer(to, this.command(this.asked(want), this.seq + 1), this.world); return to;
+  }
+
   // ---- what you see
   draw(dt, want, base, dyaw, dpitch) {
-    const p = this.p, q = this.prev, k = this.drawn = this.acc / DT, e = this.err;
+    const p = this.p, to = this.soon(want), k = this.drawn = this.acc / DT, e = this.err, [A, B] = to ? [p, to] : [this.prev, p], held = this.held(A, B, k, dt), { ads, mag } = this;
     const fade = Math.exp(-dt * 14); e.x *= fade; e.y *= fade; e.z *= fade;
 
     // recoil and landing springs
@@ -253,8 +291,8 @@ export class Game {
     this.hurt = Math.max(0, this.hurt - dt * 2.2);
 
     // breathing moves the scope, except for the first moment, so a quickscope goes where you put it
-    this.scopedFor = p.ads > 0.8 ? this.scopedFor + dt : 0;
-    const holding = want.steady && p.ads > 0.8 && this.winded <= 0;
+    const scoped = !p.gun && p.ads > 0.8; this.scopedFor = scoped ? this.scopedFor + dt : 0;
+    const holding = want.steady && scoped && this.winded <= 0;
     this.breath = Math.max(0, Math.min(1, this.breath + (holding ? -dt / 4 : dt / 3)));
     if (this.breath === 0 && holding) this.winded = 1.6;
     this.winded = Math.max(0, this.winded - dt);
@@ -265,8 +303,8 @@ export class Game {
     this.sway.y = lerp(this.sway.y, Math.sin(t * 0.9) * amt + Math.sin(t * 2.1) * amt * 0.25, Math.min(1, dt * 8));
     this.sway.p = lerp(this.sway.p, Math.sin(t * 1.35 + 1) * amt * 0.8, Math.min(1, dt * 8));
 
-    const pos = [lerp(q.x, p.x, k) + e.x, lerp(q.y, p.y, k) + lerp(q.eye, p.eye, k) + e.y + this.dip, lerp(q.z, p.z, k) + e.z];
-    const offP = K.p + this.sway.p, offY = K.y + this.sway.y, mag = magOf(p.zoom, p.ads);
+    const pos = [lerp(A.x, B.x, k) + e.x, lerp(A.y, B.y, k) + lerp(A.eye, B.eye, k) + e.y + this.dip, lerp(A.z, B.z, k) + e.z];
+    const offP = K.p + this.sway.p, offY = K.y + this.sway.y;
     const yaw = this.yaw + offY, pitch = Math.max(-1.56, Math.min(1.56, this.pitch + offP));
     this.view.aim(pos, yaw, pitch, p.dead ? 0.5 : p.slideT > 0 ? 0.04 : 0, View.vfov(settings.fov, mag));
     this.cam = { pos, t: 0, offP: pitch - this.pitch, offY };
@@ -280,12 +318,13 @@ export class Game {
       this.foeStride = this.steps(was, this.foe, this.foeStride);
     } else this.bots.bots.forEach((b, i) => { const was = this.targets[i], now = this.targets[i] = this.bots.seen(b, k); this.view.drawPlayer(i, now, dt); this.strides[i] = this.steps(was, now, this.strides[i]); });
 
-    this.view.drawSelf(p.dead ? null : { x: pos[0] - e.x, y: pos[1] - p.eye, z: pos[2] - e.z, yaw, pitch, eye: p.eye, ads: p.ads, ground: p.ground }, dt);
-    this.view.rifle.update(dt, p, { dyaw, dpitch });
+    this.view.drawSelf(p.dead ? null : { x: pos[0] - e.x, y: pos[1] - p.eye, z: pos[2] - e.z, yaw, pitch, eye: p.eye, ads, ground: p.ground, gun: p.gun }, dt);
+    this.view.rifle.update(dt, held, { dyaw, dpitch });
     this.sound.listen(pos, yaw, pitch);
-    const d = aimDir(yaw, pitch), far = p.ads > 0.6 ? this.world.raycast(...pos, ...d, GUN.range) : null;
-    this.hud.frame(dt, { p, hurt: this.hurt, breath: this.breath, range: far?.dist, table: want.board ? this.table() : null, ...this.board() });
-    this.view.render(dt, !p.dead && p.ads < 0.85);
+    const d = aimDir(yaw, pitch), far = scoped ? this.world.raycast(...pos, ...d, GUN.range) : null;
+    const left = p.gun ? 'clip' : 'ammo';
+    this.hud.frame(dt, { p: this.felt ? { ...p, [left]: p[left] - 1 } : p, eye: p.dead ? { ...held, dead: 1 } : held, lens: this.view.rifle.lens, gun: this.view.rifle.shown, hurt: this.hurt, breath: this.breath, range: far?.dist, table: want.board ? this.table() : null, ...this.board() });
+    this.view.render(dt, !p.dead && !this.view.scoped(ads), !p.dead);
   }
 
   /** What somebody stands on. */

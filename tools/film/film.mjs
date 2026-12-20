@@ -18,7 +18,7 @@ try {
     const page = await browser.newPage({ viewport: film ? { width: 1920, height: 1080 } : { width: 960, height: 540 }, deviceScaleFactor: film ? Number(opt('scale', 2)) : 1 });
     page.on('pageerror', (e) => errs.add(e.stack)); page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
     await page.addInitScript(() => localStorage.setItem('drydock.settings', JSON.stringify({ quality: 'high', rifle: 'a' })));
-    await page.goto(`${url}/?map=${map}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
+    await page.goto(`${url}/?map=${map}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => { drydock.view.pace.fixed = true; return drydock.view.sharp; });
     await page.addStyleTag({ path: path.join(here, 'film.css') });
     await page.addScriptTag({ content: readFileSync(path.join(here, 'shots.js'), 'utf8').replace('export const SHOTS', 'window.SHOTS') }); await page.addScriptTag({ path: path.join(here, 'stage.js') });
     for (const s of want.filter((s) => s.map === map)) {

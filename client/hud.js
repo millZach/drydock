@@ -1,5 +1,6 @@
 // What sits on top of the picture while you play.
-import { GUN, LIFE } from '../shared/config.js';
+import { GUN, LIFE, PISTOL } from '../shared/config.js';
+import { FULL, OFF, ease } from './optics.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -12,15 +13,18 @@ export function scores(el, rows) {
   el.replaceChildren(line('th', ['', ...cols.map(([n]) => n)]), ...rows.map((r) => line('td', [r.name, ...cols.map(([, k]) => r[k])], r.me)));
 }
 
+/** What somebody was killed with, in words. */
+export const weapon = (gun, head) => (gun ? `pistol${head ? ' headshot' : ''}` : head ? 'headshot' : 'body shots');
+
 export class Hud {
   constructor() {
-    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net', 'my-k', 'my-d', 'my-h', 'my-a', 'board', 'board-title', 'board-rows', 'film', 'film-who'].map(k => [k, $(k)]));
+    this.el = Object.fromEntries(['hud', 'sight', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'rounds', 'net', 'my-k', 'my-d', 'my-h', 'my-a', 'board', 'board-title', 'board-rows', 'film', 'film-who'].map(k => [k, $(k)]));
     this.was = {};
     this.mark = 0; this.noteT = 0; this.bannerT = 0;
   }
 
   text(k, v) { if (this.was[k] !== v) { this.was[k] = v; this.el[k].textContent = v; } }
-  show(on) { this.el.hud.hidden = !on; this.el.feed.replaceChildren(); if (!on) { this.el.scope.style.opacity = 0; this.el.hurt.style.opacity = 0; } }
+  show(on) { this.el.hud.hidden = !on; this.el.feed.replaceChildren(); if (!on) { this.el.sight.style.opacity = 0; this.el.hurt.style.opacity = 0; } }
 
   banner(v, secs = 2) { this.text('banner', v); this.bannerT = secs; }
   note(v, secs = 2) { this.text('note', v); this.noteT = secs; }
@@ -34,14 +38,14 @@ export class Hud {
 
   /** The final kill cam is on: whose kill it is, or null when it is over. */
   film(who) { this.el.hud.classList.toggle('filming', who !== null); this.el.film.hidden = who === null; if (who) this.text('film-who', who); }
-  reel(dt, p, range) { this.el.hurt.style.opacity = 0; this.fade(dt); this.sights(p, range); }
+  reel(dt, p, range, lens, gun) { this.el.hurt.style.opacity = 0; this.fade(dt); this.sights(p, range, lens, gun); }
 
-  fade(dt) { this.mark = Math.max(0, this.mark - dt * 3.2); this.el.marker.style.opacity = Math.min(1, this.mark * 1.6); }
+  fade(dt) { this.mark = Math.max(0, this.mark - dt * 3.2); this.el.marker.style.opacity = Math.min(1, this.mark * 1.6); this.el.marker.style.scale = this.mark > 0.62 ? 1 + 0.38 * ((this.mark - 0.62) / 0.38) ** 2 : ''; }
 
-  sights(p, range) {
-    const e = this.el, on = Math.max(0, Math.min(1, (p.ads - 0.6) / 0.25));
-    e.scope.style.opacity = on;
-    e.scope.style.transform = on > 0 && on < 1 ? `scale(${1.25 - on * 0.25})` : '';
+  /** lens: where the glass of the rifle in your hands is on the screen (optics.js). The reticle lies in it. gun: the pistol has its own sights. */
+  sights(p, range, lens = OFF, gun = 0) {
+    const e = this.el, on = gun || p.dead ? 0 : ease(0.36, 0.56, p.ads), big = lens[2] / (FULL * Math.min(1, innerWidth / innerHeight));
+    e.sight.style.opacity = on; e.sight.style.transform = on > 0 && lens[2] > 0 && Math.abs(big - 1) > 1e-4 ? `translate(${(lens[0] * 100).toFixed(3)}vh, ${(-lens[1] * 100).toFixed(3)}vh) scale(${big.toFixed(4)})` : '';
     this.text('scope-info', on > 0 ? `${GUN.zoom[p.zoom]}x  ${range ? Math.round(range) + ' m' : ''}` : '');
     e.cross.style.opacity = p.dead || p.ads > 0.2 ? 0 : 0.9;
   }
@@ -57,10 +61,10 @@ export class Hud {
     if (s.table) { const now = JSON.stringify(s.table); this.text('board-title', s.sub); if (this.shown !== now) { this.shown = now; scores(e['board-rows'], s.table); } }
     this.text('net', s.net);
 
-    const p = s.p; this.sights(p, s.range);
+    const p = s.p; this.sights(s.eye, s.range, s.lens, s.gun);
     e.hurt.style.opacity = Math.max(s.hurt, p.dead ? 0.6 : (1 - p.hp / LIFE.hp) * 0.7);
     e.hp.style.width = `${p.hp / LIFE.hp * 100}%`; e.hp.className = p.hp <= GUN.bodyDamage ? 'low' : '';
-    e.breath.style.width = `${s.breath * 100}%`; e.breath.parentElement.style.opacity = p.ads > 0.5 ? 1 : 0;
-    this.text('ammo', p.reload > 0 ? 'Reloading' : `${p.ammo} / ${GUN.mag}`);
+    e.breath.style.width = `${s.breath * 100}%`; e.breath.parentElement.style.opacity = p.ads > 0.5 && !p.gun ? 1 : 0;
+    this.text('rounds', p.reload > 0 ? 'Reloading' : p.gun ? `${p.clip} / ${PISTOL.mag}` : `${p.ammo} / ${GUN.mag}`); e.ammo.className = p.gun ? 'pistol' : 'rifle';
   }
 }

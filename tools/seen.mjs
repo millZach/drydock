@@ -43,7 +43,7 @@ console.log(`${id}: ${list.length} pictures to judge: ${BANDS.map(([f]) => `${li
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } }); page.on('pageerror', (e) => console.log(e.stack)); page.on('console', (m) => { if (m.type() === 'error') console.log(m.text()); });
-  await page.goto(`${arg('url', 'http://127.0.0.1:5180')}/?map=${id}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
+  await page.goto(`${arg('url', 'http://127.0.0.1:5180')}/?map=${id}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => { drydock.view.pace.fixed = true; return drydock.view.sharp; });
   await page.evaluate((ZOOMS) => {
     const { game, view } = drydock, gl = view.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; game.practice(); game.frame = () => {}; view.hidePlayers(); document.getElementById('menu').hidden = true;
     const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);

@@ -39,9 +39,21 @@
   a match, with only two people in it, has none.
 - A second map, **Hill Town** (2026-12-19): white houses on a steep Mediterranean hillside at sunset. See `docs/hilltown.md`.
   Matches pick a map at random; in practice you choose.
+- **A pistol for up close** (Zach, 2026-12-20, after friends had played). Everybody carries the same one next to their rifle. Three body
+  shots, or two when one is a head shot; one hit also finishes somebody the rifle has wounded. It gets weaker past 15 m, so the rifle
+  wins at range, and the rifle stays as it was. The look is concept C in `art/pistol/concepts`: graphite, a chunky slide, a built-in brake, orange trigger and magazine base.
+- **Frame rate is a setting**: 60, 120, 240 or as fast as the monitor. When the graphics card cannot keep up, the picture gets a little
+  softer instead of stuttering.
+- **A friend's patch** (2026-12-20, taken over because Zach asked for it): the rifle comes to the cheek and then to the eye in one move, the scope's
+  edge and reticle sit in the glass all the way, a stronger kick, a heavier shot, a muzzle flash that lights the rifle, and shots in
+  practice on the frame of the click. Left out: smoke from your shot (decided above) and staying in
+  the scope when hit. Zach, asked again that day: a hit knocks you out of the scope, as in Halo 3.
 
 ## Open
 
+- The pistol's numbers are the builder's first guess and Zach has not played them yet: 40 for the body and 80 for the head, fading from
+  15 to 40 m to a third, 10 rounds, 0.15 s between shots, 1.5 s to reload, 0.35 s to draw.
+- The stronger kick and the new sound of a shot came with the patch. Zach has not played them yet.
 - How many bots practice has and how good they are (five now).
 
 ## Measured on Cloudflare (2026-12-19)

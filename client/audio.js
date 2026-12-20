@@ -3,9 +3,11 @@
 // client/maps/<id>.sounds.json.
 import { settings } from './settings.js';
 import { FILES } from './files.js';
+import { makeReport, soften } from './report.js';
 
 const SETS = {
   shot: ['gun_m14_1', 'gun_m14_2', 'gun_m14_3', 'gun_m14_4'], body: ['gun_remington870_1'],
+  pistol: ['gun_m1911_1', 'gun_m1911_2', 'gun_m1911_3', 'gun_m1911_4'], clipOut: ['reload_pistol_out_1'], clipIn: ['reload_pistol_in_1'], slide: ['slide_release_1'], drawPistol: ['weapon_raise_1'], drawRifle: ['weapon_switch_1'],
   scopeIn: ['ads_in_1', 'ads_in_2'], scopeOut: ['ads_out_1'],
   boltBack: ['bolt_pull_1', 'bolt_pull_2'], boltHome: ['bolt_release_1', 'bolt_release_2'], shell: ['shell_drop_1'],
   dry: ['dry_fire_1'], magOut: ['reload_rifle_out_1'], magIn: ['reload_rifle_in_1'],
@@ -31,7 +33,7 @@ export class Sound {
     this.out = this.ctx.createGain();
     const limit = this.ctx.createDynamicsCompressor();
     limit.threshold.value = -8; limit.ratio.value = 8; limit.attack.value = 0.002;
-    this.out.connect(limit).connect(this.ctx.destination); this.move();
+    const top = soften(this.ctx); this.out.connect(limit).connect(top.in); top.out.connect(this.ctx.destination); this.report = makeReport(this.ctx); this.move();
     this.settle();
     await this.bring([...new Set(Object.values(SETS).flat())], (path) => fetch(`${FILES}${path}`));
   }
@@ -114,9 +116,13 @@ export class Sound {
     src.start(this.ctx.currentTime + delay);
   }
 
-  /** slow: how fast it is played, for slow motion. */
-  rifle(at, own, slow = 1) {
-    if (own) { this.play('shot', { gain: 0.9, rate: 0.78 * slow }); this.play('body', { gain: 0.5, rate: 0.6 * slow }); }
+  /** A shot: gun 1 is the pistol. slow: how fast it is played, for slow motion. */
+  gun(gun, at, own, slow = 1) {
+    if (gun) return this.play('pistol', own ? { gain: 0.85, rate: 1.04 * slow } : { at, gain: 1.3, rate: 1.04 * slow, near: 10 });
+    if (own) {
+      this.play('shot', { gain: 0.92, rate: 0.86 * slow }); this.play('body', { gain: 0.48, rate: 0.61 * slow, delay: 0.006 });
+      if (this.ctx?.state === 'running') { const s = this.ctx.createBufferSource(); s.buffer = this.report; s.playbackRate.value = slow; s.connect(this.out); s.start(); }
+    }
     else { this.play('shot', { at, gain: 1.5, rate: 0.78 * slow, near: 14 }); this.play('body', { at, gain: 0.8, rate: 0.55 * slow, near: 14 }); }
   }
 

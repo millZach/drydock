@@ -2,7 +2,7 @@
 // browser runs it again to replay unconfirmed commands. It must stay free of randomness, clocks and
 // anything outside its arguments.
 import * as THREE from 'three';
-import { BTN, DT, GUN, LIFE, MOVE, RECOIL_JUMP, SLIDE } from './config.js';
+import { BTN, DT, GUN, LIFE, MOVE, PISTOL, RECOIL_JUMP, SLIDE } from './config.js';
 
 const _lo = new THREE.Vector3();
 const _hi = new THREE.Vector3();
@@ -18,6 +18,7 @@ export function newPlayer(spawn) {
     ground: 1, air: 0, jumpBuf: 0, crouch: 0, sprint: 0, eye: MOVE.eye,
     slideT: 0, slideCd: 0,
     ads: 0, zoom: 1, bolt: 0, reload: 0, ammo: GUN.mag, flinch: 0,
+    gun: 0, draw: 0, gap: 0, clip: PISTOL.mag,           // gun: 0 the rifle, 1 the pistol. gap and clip are the pistol's bolt and ammo
     hp: LIFE.hp, calm: 99, dead: 0, b: 0,
   };
 }
@@ -30,8 +31,8 @@ export function aimDir(yaw, pitch) {
 /** Spread cone in degrees for the state the player is in. */
 export function spreadOf(p) {
   if (p.ads >= GUN.trueAt) return 0;
-  const run = Math.min(1, Math.hypot(p.vx, p.vz) / MOVE.sprint);
-  return (GUN.hipSpread + run * GUN.moveSpread + (p.ground ? 0 : GUN.airSpread)) * (1 - p.ads);
+  const run = Math.min(1, Math.hypot(p.vx, p.vz) / MOVE.sprint), g = p.gun ? PISTOL : GUN;
+  return (g.hipSpread + run * g.moveSpread + (p.ground ? 0 : g.airSpread)) * (1 - p.ads);
 }
 
 /** Two repeatable numbers in 0..1 from a command's sequence, so both sides scatter alike. */
@@ -51,12 +52,26 @@ export function shotDir(p, cmd) {
   return aimDir(cmd.f.yaw + Math.cos(t) * r, cmd.f.pitch + Math.sin(t) * r);
 }
 
-export const canFire = (p) => !p.dead && p.bolt <= 0 && p.reload <= 0 && p.ammo > 0;
+export const canFire = (p) => !p.dead && p.draw <= 0 && p.reload <= 0 && (p.gun ? p.gap <= 0 && p.clip > 0 : p.bolt <= 0 && p.ammo > 0);
+
+/** What a hit takes off somebody `dist` metres away. The rifle's head shot kills anyone. */
+export function harm(gun, head, dist) {
+  if (!gun) return head ? LIFE.hp : GUN.bodyDamage;
+  const k = Math.max(0, Math.min(1, (dist - PISTOL.near) / (PISTOL.far - PISTOL.near)));
+  return (head ? PISTOL.headDamage : PISTOL.bodyDamage) * (1 - k * (1 - PISTOL.least));
+}
+
+/** The other weapon. What was half done stays so: a bolt waits until the rifle is back, a reload starts again. Turning round halfway takes as long as getting there did. */
+function change(p, to) {
+  const from = p.gun ? PISTOL.draw : GUN.draw, full = to ? PISTOL.draw : GUN.draw;
+  p.draw = full * (p.draw > 0 ? 1 - p.draw / from : 1);
+  p.gun = to; p.reload = 0; p.gap = 0;
+}
 
 /**
  * Advance `p` by one tick in place. `frozen` holds
  * the player during a countdown. Returns what happened, for sounds and for the server:
- *   { shot?: { o, d }, dry?, jump?, land?: speed, slide?, kick?, reload? }
+ *   { shot?: { o, d, gun }, dry?, jump?, land?: speed, slide?, kick?, reload?, draw? }
  */
 export function stepPlayer(p, cmd, world, frozen = false) {
   const ev = {};
@@ -68,37 +83,41 @@ export function stepPlayer(p, cmd, world, frozen = false) {
   p.calm += DT;
   if (!p.dead && p.calm > LIFE.regenDelay) p.hp = Math.min(LIFE.hp, p.hp + LIFE.regenRate * DT);
 
-  // ---- rifle
-  p.bolt = Math.max(0, p.bolt - DT);
+  // ---- what is in the hands
+  p.draw = Math.max(0, p.draw - DT);
+  const to = hit & BTN.PISTOL ? 1 : hit & BTN.RIFLE ? 0 : p.gun;
+  if (to !== p.gun) { change(p, to); ev.draw = true; }
+  const g = p.gun ? PISTOL : GUN, left = p.gun ? 'clip' : 'ammo', rest = p.gun ? 'gap' : 'bolt';
+  if (p.draw <= 0) p[rest] = Math.max(0, p[rest] - DT);
   p.flinch = Math.max(0, p.flinch - DT);
   if (p.reload > 0) {
     p.reload = Math.max(0, p.reload - DT);
-    if (p.reload === 0) p.ammo = GUN.mag;
-  } else if (!p.dead && p.bolt <= 0 && (p.ammo === 0 || (hit & BTN.RELOAD && p.ammo < GUN.mag))) {
-    p.reload = GUN.reload;
+    if (p.reload === 0) p[left] = g.mag;
+  } else if (!p.dead && p.draw <= 0 && (p[left] === 0 ? p[rest] <= 0 : hit & BTN.RELOAD && p[left] < g.mag && (p.gun || p.bolt <= 0))) {      // the pistol needs no bolt worked first
+    p.reload = g.reload;
     ev.reload = true;
   }
 
   if (cmd.f && !frozen && !p.dead) {
     if (canFire(p)) {
       const d = shotDir(p, cmd);
-      ev.shot = { o: cmd.f.o, d };
-      p.ammo--;
-      p.bolt = GUN.bolt;
-      if (!p.ground) {
+      ev.shot = { o: cmd.f.o, d, gun: p.gun };
+      p[left]--;
+      p[rest] = p.gun ? PISTOL.gap : GUN.bolt;
+      if (!p.ground && !p.gun) {
         p.vx -= d[0] * RECOIL_JUMP.kick;
         p.vz -= d[2] * RECOIL_JUMP.kick;
         p.vy = Math.min(RECOIL_JUMP.maxUp, Math.max(p.vy, 0) - d[1] * RECOIL_JUMP.kick);
         ev.kick = true;
       }
-    } else if (p.ammo === 0) ev.dry = true;
+    } else if (p[left] === 0) ev.dry = true;
   }
 
   const since = GUN.bolt - p.bolt;
-  const working = p.bolt > 0 && since > GUN.boltOffScope[0] && since < GUN.boltOffScope[1];
-  const scoping = !!(b & BTN.SCOPE) && p.reload <= 0 && p.flinch <= 0 && !working;
-  p.ads = scoping ? Math.min(1, p.ads + DT / GUN.scopeIn) : Math.max(0, p.ads - DT / GUN.scopeOut);
-  if (hit & BTN.ZOOM && b & BTN.SCOPE) p.zoom = p.zoom === 1 ? 2 : 1;
+  const working = !p.gun && p.bolt > 0 && since > GUN.boltOffScope[0] && since < GUN.boltOffScope[1];
+  const scoping = !!(b & BTN.SCOPE) && p.reload <= 0 && p.draw <= 0 && p.flinch <= 0 && !working;
+  p.ads = scoping ? Math.min(1, p.ads + DT / g.scopeIn) : Math.max(0, p.ads - DT / g.scopeOut);
+  if (hit & BTN.ZOOM && b & BTN.SCOPE && !p.gun) p.zoom = p.zoom === 1 ? 2 : 1;
   if (!(b & BTN.SCOPE) && p.ads === 0) p.zoom = 1;
 
   if (p.dead) { p.vx = p.vz = 0; p.vy = p.ground ? 0 : p.vy - MOVE.gravity * DT; }
@@ -143,7 +162,7 @@ export function stepPlayer(p, cmd, world, frozen = false) {
     p.vx *= k; p.vz *= k;
   } else if (p.ground) {
     let s = p.sprint ? MOVE.sprint : p.crouch ? MOVE.crouch : MOVE.walk;
-    s *= 1 - p.ads * (1 - MOVE.scopedMul);
+    s *= 1 - p.ads * (1 - (p.gun ? PISTOL.aimedMul : MOVE.scopedMul));
     if (mz < 0) s *= MOVE.backMul;
     const k = Math.min(1, MOVE.groundAccel * DT);
     p.vx += (wx * s - p.vx) * k;

@@ -1,12 +1,13 @@
 // Everything drawn: the map, the other player, what shots leave behind, and the rifle in your hands.
 import * as THREE from 'three';
-import { GUN } from '../shared/config.js';
 import { Daylight, SUN, U } from './light.js';
 import { Effects } from './fx.js';
 import { Frame } from './frame.js';
 import { loadModel } from './model.js';
 import { loadAtlas, loadNoise, maps, surfaceMaterial } from './surface.js';
 import { gearMaterial } from './gear.js';
+import { HIDE, OFF } from './optics.js';
+import { Pace } from './pace.js';
 import { Rifle } from './rifle.js';
 import { Soldier } from './soldier.js';
 
@@ -16,12 +17,14 @@ export const QUALITY = {
   medium: { textures: 1024, shadow: 4096, samples: 4, ao: true, scale: 0.8 },
   low: { textures: 1024, shadow: 4096, samples: 2, ao: false, scale: 0.65 },
 };
+/** Straight to the screen, without waiting for the page around it, where the driver can do that. */
+export const direct = (canvas) => { const how = { alpha: false, antialias: false, powerPreference: 'high-performance' }; return canvas.getContext('webgl2', { ...how, desynchronized: true }) ?? canvas.getContext('webgl2', how); };
 const MAX_PIXELS = 3840 * 2160, SHOWS = 3;        // layer 3: whatever casts a moving shadow
 const KIND = { steel: 'metal', container: 'metal', crane: 'metal', bell: 'metal', crate: 'wood', timber: 'wood', boat: 'wood', stall: 'wood', trunk: 'wood' };
 
 export class View {
   constructor(canvas, quality = 'high', rifle = 'a') {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, context: direct(canvas), antialias: false, powerPreference: 'high-performance' });
     r.autoClear = false; r.info.autoReset = false;
     this.q = QUALITY[quality] ?? QUALITY.high;
     this.scene = new THREE.Scene();
@@ -32,7 +35,7 @@ export class View {
     this.avatars = []; this.place = null;          // the map on the screen: place.js
     this.mat = surfaceMaterial(); this.paint = surfaceMaterial({ decal: true }); this.leaf = surfaceMaterial({ thin: true });
     this.rifle = new Rifle(); this.carry = rifle;
-    this.ready = false;
+    this.ready = false; this.pace = new Pace();
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -41,7 +44,7 @@ export class View {
 
   /** Fetch and prepare everything, with the first map. onStep gets how much is done, 0 to 1. */
   async load(place, onStep = () => {}) {
-    const r = this.renderer, scene = this.scene, kit = [loadAtlas(r), loadModel('soldier').then((m) => { this.soldier = m; }), this.rifle.load(this.carry)]; let done = 0;
+    const r = this.renderer, scene = this.scene, pistol = loadModel('pistol').then((m) => (this.pistol = m)), kit = [loadAtlas(r), loadModel('soldier').then((m) => { this.soldier = m; }), this.rifle.load(this.carry, pistol)]; let done = 0;
     const bar = setInterval(() => onStep((place.part * 4 + done / kit.length) / 5), 100); for (const p of kit) p.then(() => done++, () => {});
     try { loadNoise(); await Promise.all([...kit, place.show(this)]); } finally { clearInterval(bar); }
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, discDir))'));
@@ -75,7 +78,8 @@ export class View {
   warm() {
     const at = { yaw: 0, pitch: 0, eye: 1.62, ads: 0, ground: true };
     this.aim([0, 1.7, 14], 0, 0, 0, 1.2); this.ready = true;
-    this.drawPlayer(0, { ...at, x: 0, y: 0, z: 11 }, 0); this.drawPlayer(1, { ...at, x: 1, y: 0, z: -14 }, 0); this.drawSelf({ ...at, x: 0, y: 0, z: 14 }, 0);
+    this.drawPlayer(0, { ...at, x: 0, y: 0, z: 11, gun: 1 }, 1); this.drawPlayer(1, { ...at, x: 1, y: 0, z: -14 }, 0); this.drawSelf({ ...at, x: 0, y: 0, z: 14 }, 0);
+    this.rifle.root.visible = this.rifle.side.root.visible = true;
     this.flash([0, 1.5, 12], [0, 1.5, 0]); this.blood([0.3, 1.2, 12]); this.impact([0, 0, 10], [0, 1, 0], 'concrete');
     this.render(0.01, true); this.render(0.01, false);
     this.clear(); this.hidePlayers();
@@ -115,7 +119,7 @@ export class View {
   // ---- people
   avatar(i) {
     if (this.avatars[i]) return this.avatars[i];
-    const a = new Soldier(this.soldier, this.worn, { id: SHOWS }, this.carry);
+    const a = new Soldier(this.soldier, this.worn, { id: SHOWS }, this.carry, this.pistol);
     this.scene.add(a.g); return (this.avatars[i] = a);
   }
 
@@ -124,14 +128,14 @@ export class View {
     if (!s) { if (this.avatars[i]) this.avatars[i].g.visible = false; return; }
     const a = this.avatar(i);
     a.update(s, dt); a.g.visible = a.fall < 1 || !s.gone;
-    const c = this.camera, tall = 1.8 / (2 * Math.tan(c.fov * Math.PI / 360) * Math.max(0.5, a.g.position.distanceTo(c.position))) * this.renderer.domElement.height;      // pixels, scope and all
+    const c = this.camera, tall = 1.8 / (2 * Math.tan(c.fov * Math.PI / 360) * Math.max(0.5, a.g.position.distanceTo(c.position))) * this.frame.hdr.viewport.w;      // pixels, scope and all
     a.detail(tall > (a.full ? 420 : 480));
   }
 
   /** You, for your shadow only. */
   drawSelf(s, dt) {
     if (!this.soldier) return;
-    const a = (this.self ??= new Soldier(this.soldier, this.worn, { id: SHOWS, only: true }, this.carry));
+    const a = (this.self ??= new Soldier(this.soldier, this.worn, { id: SHOWS, only: true }, this.carry, this.pistol));
     if (!a.g.parent) this.scene.add(a.g);
     a.g.visible = !!s; if (s) a.update(s, dt);
   }
@@ -146,13 +150,16 @@ export class View {
   /** Your own shot: the rifle jumps, and unless you are looking through the scope you see the flash. */
   fired(ads) {
     this.rifle.fired();
-    if (!this.fx || ads > 0.6) return;
+    if (!this.fx || this.scoped(ads, 0.6)) return;
     const p = this.rifle.muzzle(this.camera);
-    this.fx.flash(p, p.clone().sub(this.camera.position).normalize(), 0.7);
+    this.fx.burst(p, p.clone().sub(this.camera.position).normalize(), (this.rifle.shown ? 0.6 : 1) / (1 + ads * 1.6));
   }
 
+  /** Is there only the scope picture to see? The pistol stays in sight. */
+  scoped(ads, from = HIDE) { return !this.rifle.shown && ads >= from; }
+
   /** Someone else's shot, seen from outside. */
-  flash(from, to) { const p = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(p).normalize(); p.addScaledVector(d, 1.0); this.fx?.flash(p, d, 1); }
+  flash(from, to, gun = 0) { const p = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(p).normalize(); p.addScaledVector(d, gun ? 0.75 : 1.0); this.fx?.flash(p, d, gun ? 0.6 : 1, gun); }
 
   impact(at, n, mat) {
     if (!this.fx) return;
@@ -171,17 +178,19 @@ export class View {
 
   clear() { this.fx?.clear(); }
 
-  render(dt, showRifle) {
+  /** aiming: the glass of the scope is in the picture, wherever the rifle is on its way to the eye. */
+  render(dt, showRifle, aiming = false) {
     const on = this.ready && this.place.map === this.world.map; if (on !== this.on) { this.on = on; this.renderer.domElement.classList.toggle('away', !on); }
     if (!on) return;                                                    // between two maps
     const r = this.renderer, c = this.camera;
-    r.info.reset(); U.time.value += dt;
+    r.info.reset(); U.time.value += dt; this.pace.start(r.getContext());
     c.updateMatrixWorld();
-    this.fx.update(dt);
-    this.day.castPlayers(this.scene, this.self?.g.visible || this.avatars.some((a) => a?.g.visible));
-    if (showRifle) this.rifle.follow(c);
-    this.frame.render(this.scene, c, showRifle ? this.rifle : null);
+    this.fx.update(dt); const { scene, rifle } = this;
+    if (showRifle) rifle.follow(c);
+    // everything is where it will be: work that out once, not again for every pass
+    this.frame.number = r.info.render.frame; for (const s of [scene, rifle.scene]) { s.updateMatrixWorld(); s.matrixWorldAutoUpdate = false; }
+    this.day.castPlayers(scene, this.self?.g.visible || this.avatars.some((a) => a?.g.visible));
+    this.frame.render(scene, c, showRifle ? rifle : null, aiming ? rifle.lens : OFF);
+    scene.matrixWorldAutoUpdate = rifle.scene.matrixWorldAutoUpdate = true; this.pace.stop(r.getContext());
   }
 }
-
-export const magOf = (zoom, ads) => 1 + (GUN.zoom[zoom] - 1) * ads * ads * (3 - 2 * ads);

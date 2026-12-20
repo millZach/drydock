@@ -71,11 +71,22 @@ export class Effects {
     else for (let i = 0; i < 9; i++) this.add({ at: p.clone().addScaledVector(n, 0.03), v: n.clone().multiplyScalar(rnd(1, 4)).addScaledVector(side(), 1.6), color: dust.map((c) => c * 0.7), size: rnd(0.006, 0.016), grow: 0, life: rnd(0.4, 0.9), alpha: 1, stretch: 0.004, drag: 0.6, fall: 9.8 });
   }
 
-  /** Muzzle flash: a short bright core, jets out of the brake's side ports. */
-  flash(p, d, size) {
-    const side = new THREE.Vector3(0, 1, 0).cross(d).normalize(), hot = [26, 13, 4.2], none = () => new THREE.Vector3();
+  /** Muzzle flash: a short bright core, jets out of the brake's side ports. The pistol's are short and go up and out. */
+  flash(p, d, size, gun = 0) {
+    const side = new THREE.Vector3(0, 1, 0).cross(d).normalize(), up = d.clone().cross(side), [out, lift, long] = gun ? [1.9, 0.7, 0.011] : [9, 0, 0.022], hot = [26, 13, 4.2], none = () => new THREE.Vector3();
     for (let i = 0; i < 3; i++) this.add({ at: p.clone().addScaledVector(d, 0.05 + i * 0.07), v: none(), color: hot, size: size * (0.085 - i * 0.018), grow: 0.6, life: 0.05, alpha: 0.9, glow: 1, drag: 0 });
-    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) this.add({ at: p.clone().addScaledVector(d, -0.04 - i * 0.03), v: side.clone().multiplyScalar(s * 9).addScaledVector(d, -1.5), color: hot, size: size * 0.02, grow: 1, life: 0.045, alpha: 0.9, glow: 1, stretch: 0.022, drag: 2 });
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) this.add({ at: p.clone().addScaledVector(d, -0.04 - i * 0.03), v: side.clone().multiplyScalar(s * out).addScaledVector(up, lift * (1 + i)).addScaledVector(d, -1.5), color: hot, size: size * 0.02, grow: 1, life: 0.045, alpha: 0.9, glow: 1, stretch: long, drag: 2 });
+  }
+
+  /** Your own shot, seen from behind: a core that is gone at once, plumes all round that break up, and a few embers. No smoke here either. */
+  burst(tip, d, k) {
+    const side = d.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), up = side.clone().cross(d).normalize(), at = tip.clone().addScaledVector(d, 0.06 * k);
+    this.add({ at, v: d.clone().multiplyScalar(3), size: 0.092 * k, color: [38, 21, 6], alpha: 0.95, life: 0.031, grow: 0.23, glow: 1 });
+    for (let i = 0; i < 10; i++) {
+      const a = i * 2.4 + rnd(-0.17, 0.17), heat = rnd(0.5, 1), ray = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a) * 0.7);
+      this.add({ at: at.clone().addScaledVector(ray, 0.043 * k).addScaledVector(d, i * 0.014 * k), v: ray.multiplyScalar((1.6 + heat * 3.2) * k).addScaledVector(d, 2.3 * k), color: [19, 6, 0.9], alpha: 0.75 * heat, size: 0.049 * k * heat, glow: 1, grow: 0.63, life: 0.017 + heat * 0.02, drag: 9 });
+    }
+    for (let i = 0; i < 5; i++) this.add({ at: at.clone(), v: d.clone().multiplyScalar(rnd(4, 7)).addScaledVector(side, (i % 2 ? 1 : -1) * rnd(1.5, 5)).addScaledVector(up, rnd(-1.2, 2.8)), color: [6, 1.65, 0.3], size: 0.002, alpha: 0.7 * k, glow: 1, grow: 0, stretch: 0.005, life: rnd(0.04, 0.075), drag: 13, fall: 8 });
   }
 
   blood(p, light) {

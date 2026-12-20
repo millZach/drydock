@@ -5,7 +5,7 @@ import { Skirmish } from '../shared/bots.js';
 import { rayPlayer } from '../shared/hit.js';
 import { newPlayer } from '../shared/player.js';
 import { Match } from '../server/match.js';
-import { BOLT, DEAD, EYE, FLAGS, GROUND, X, Y, YAW, Z, between } from '../shared/tape.js';
+import { BOLT, DEAD, EYE, FLAGS, GROUND, X, Y, YAW, Z, between, went } from '../shared/tape.js';
 import { FINALE, GUN, MATCH, TICK } from '../shared/config.js';
 
 const world = new World(), MS = 1000 / TICK, LEAD = FINALE.lead * TICK, HOLD = FINALE.hold * TICK;
@@ -16,7 +16,7 @@ const dice = (s) => () => ((s = Math.imul(s ^ (s >>> 15), s | 1), s ^= s + Math.
 function sound(film) {
   const foe = film.rest.find((r) => r.i === film.who).at, n = film.shot;
   assert.ok(rayPlayer(film.o, film.d, who(foe[n])), 'the bullet goes through the one it kills'); if (film.head) assert.ok(rayPlayer(film.o, film.d, who(foe[n])).head);
-  assert.ok(!dead(foe[n]) && foe.slice(n + 1).every(dead), 'alive until the shot, dead from then on'); assert.ok(film.own[n][BOLT] > film.own[n - 1][BOLT] + 0.5, 'the rifle fires at that moment');
+  assert.ok(!dead(foe[n]) && foe.slice(n + 1).every(dead), 'alive until the shot, dead from then on'); assert.ok(went(film.own[n - 1], film.own[n]), 'the shot goes off at that moment');
   assert.ok(Math.hypot(film.own[n][X] - film.o[0], film.own[n][Y] + film.own[n][EYE] - film.o[1], film.own[n][Z] - film.o[2]) <= MATCH.eyeTolerance);
   assert.equal(film.own.length, n + 1 + HOLD); for (const r of film.rest) assert.equal(r.at.length, film.own.length);
   const a = foe[n], b = foe[n + 1]; assert.ok(Math.hypot(a[X] - b[X], a[Z] - b[Z]) < 0.3, 'the body does not jump'); return foe;

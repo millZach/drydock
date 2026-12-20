@@ -84,7 +84,7 @@ export async function snipe(p, part = 'head') {
       g.yaw = Math.atan2(-dx, -dz) - c.offY; g.pitch = Math.atan2(dy, Math.hypot(dx, dz)) - c.offP;
     }, 1);
   }, part);
-  await until(p, () => drydock.game.p.ads === 1 && drydock.game.p.bolt === 0 && drydock.game.p.reload === 0 && drydock.game.foe && !drydock.game.foe.dead && window.aims > 5);
+  await until(p, () => drydock.game.p.ads === 1 && (drydock.game.p.gun ? drydock.game.p.gap : drydock.game.p.bolt) === 0 && drydock.game.p.draw === 0 && drydock.game.p.reload === 0 && drydock.game.foe && !drydock.game.foe.dead && window.aims > 5);
   const n = await get(p, () => { window.mine = null; const g = drydock.game; if (!window.hooked) { window.hooked = true; const o = g.onShot.bind(g); g.onShot = (m) => { if (m.by === g.side) window.mine = m; o(m); }; } return true; });
   await p.mouse.down({ button: 'left' }); await p.mouse.up({ button: 'left' });
   await until(p, () => window.mine);

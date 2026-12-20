@@ -1,67 +1,54 @@
-// The rifle in your hands: models from art/rifle_a.py, rifle_b.py and hands.py, moved by springs and short timelines. It is drawn after the map
-// with its own lens, but stands at your eye in the real scene, so the map's sun, shade and sky fall on it.
+// What is in your hands: the rifle, from art/rifle_a.py, rifle_b.py and hands.py, moved by springs and short timelines, and the pistol (pistol.js) that
+// comes up in its place. Drawn after the map with its own lens, but it stands at your eye in the real scene, so the map's sun, shade and sky fall on it.
 import * as THREE from 'three';
-import { GUN, MOVE } from '../shared/config.js';
+import { GUN, MOVE, PISTOL } from '../shared/config.js';
 import { gearMaterial } from './gear.js';
+import { Arm, E, V, ease, handPoses, places } from './hands.js';
 import { loadModel } from './model.js';
+import { raise } from './optics.js';
+import { Pistol } from './pistol.js';
 
-const ease = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
-const SIGHT_Y = 0.085, BOLT_TRAVEL = 0.085;
-const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-/** Where a hand sits: turn it, then bring the point `hold` of the hand to `at` on the rifle. */
-const pose = (at, q, hold) => ({ p: at.clone().sub(hold.clone().applyQuaternion(q)), q });
-export function handPoses({ grip, fore, magGrip, knob }) {
-  return {
-    grip: pose(grip, E(-0.20, 0.20, 0.04), V(-0.030, 0.000, -0.094)),
-    knob: pose(knob, E(0.42, 0.34, 0.10), V(-0.030, -0.002, -0.100)),
-    cradle: pose(fore, E(0.145, -0.785, 1.574), V(0.0191, 0.0062, -0.0582)),
-    mag: pose(magGrip, E(0.30, -0.35, Math.PI / 2 - 0.35), V(0.020, 0.002, -0.070)),
-  };
-}
+const BOLT_TRAVEL = 0.085, LENS = 50;                                        // LENS: this camera's field of view
 const MOVING = ['body', 'barrel', 'bolt', 'mag', 'round'];
 const ELBOW = { right: V(0.17, -0.36, 0.40), left: V(-0.20, -0.26, 0.36) };            // the left one is measured from the fore-end: low and behind, so hand and forearm run in one line
 
 export class Rifle {
   constructor() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.01, 10);
+    this.camera = new THREE.PerspectiveCamera(LENS, 1, 0.01, 10); this.camera.layers.enable(1);
     this.hold = new THREE.Group(); this.scene.add(this.hold);
     this.root = new THREE.Group(); this.hold.add(this.root);
+    this.side = new Pistol(); this.side.root.visible = false; this.hold.add(this.side.root); this.shown = 0;        // shown: 0 the rifle, 1 the pistol
     this.lag = { x: 0, y: 0 };
     this.kick = 0; this.kickV = 0; this.walk = 0; this.sprint = 0; this.dip = 0; this.slide = 0; this.slideV = 0;
-    this.cases = []; this.wasBack = 0;
+    this.cases = []; this.wasBack = 0; this.lens = new Float32Array(4); this.flash = { value: new Float32Array(4) };       // both for the pictures of optics.js
+    this.glass = new THREE.Mesh(new THREE.CircleGeometry(1, 128), new THREE.MeshBasicMaterial({ colorWrite: false })); this.glass.renderOrder = -9; this.glass.frustumCulled = false; this.hold.add(this.glass);
   }
 
   group(model) {
     const out = {};
-    for (const g of model.meshes) (out[g.name.replace(/ marks$/, '')] ??= new THREE.Group()).add(Object.assign(new THREE.Mesh(g.geometry, g.decal ? this.paint : this.solid), { renderOrder: g.decal ? 2 : 0 }));
+    for (const g of model.meshes) {
+      const o = new THREE.Mesh(g.geometry, g.decal ? this.paint : this.solid); if (g.decal) { o.renderOrder = 2; o.layers.set(1); }       // layer 1 as in frame.js: paint hides nothing
+      (out[g.name.replace(/ marks$/, '')] ??= new THREE.Group()).add(o);
+    }
     return out;
   }
 
-  async load(name) {
-    this.solid = gearMaterial(); this.paint = gearMaterial({ decal: true });
-    const [hands] = await Promise.all([loadModel('hands'), this.use(name)]), H = this.group(hands);
-    this.right = this.arm(H['arm right'], [H['hand grip'], H['hand bolt']]); this.left = this.arm(H['arm left'], [H['hand cradle']]);
+  /** pistol: the promise of its model, which the soldiers carry too. */
+  async load(name, pistol) {
+    const { flash } = this; this.solid = gearMaterial({ flash }); this.paint = gearMaterial({ decal: true, flash });
+    const [hands, small] = await Promise.all([loadModel('hands'), pistol, this.use(name)]), H = this.group(hands);
+    this.side.load(small, this.group(small), H);
+    this.right = new Arm(this.root, H['arm right'], [H['hand grip'], H['hand bolt']]); this.left = new Arm(this.root, H['arm left'], [H['hand cradle']]);
   }
 
   /** Put another rifle in these hands. The last one asked for wins, whatever order they arrive in. */
   async use(name) {
     this.name = name; const m = await loadModel(`rifle_${name}`); if (this.name !== name) return;
     for (const k of MOVING) { const p = this.parts?.[k]; if (p) { this.root.remove(p); p.traverse((o) => o.geometry?.dispose()); } }
-    this.parts = this.group(m); this.at = Object.fromEntries(Object.entries(m.at).map(([k, v]) => [k, V(...v)]));
+    this.parts = this.group(m); this.at = places(m.at);
     for (const k of MOVING) { this.root.add(this.parts[k]); if (this.at[k]) this.parts[k].position.copy(this.at[k]); }
     this.parts.round.position.set(0, this.at.bolt.y - 0.010, 0); this.poses = handPoses(this.at);
-  }
-
-  /** A hand with its sleeve: the hand takes a pose, the sleeve points at the elbow. */
-  arm(sleeve, hands) { const hand = new THREE.Group(); hand.add(...hands); this.root.add(hand, sleeve); return { hand, hands, sleeve }; }
-
-  place(arm, p, q, elbow, lean) {
-    arm.hand.position.copy(p); arm.hand.quaternion.copy(q);
-    // a wrist only bends so far: the sleeve leaves along the hand and leans toward the elbow
-    const z = V(0, 0, 1).applyQuaternion(q), to = elbow.clone().sub(p).normalize(); z.lerp(to, lean).normalize();
-    const y = V(0, 1, 0).applyQuaternion(q), x = y.cross(z).normalize();
-    arm.sleeve.position.copy(p).addScaledVector(V(0, 0, 1).applyQuaternion(q), 0.03).addScaledVector(z, -0.03); arm.sleeve.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
   }
 
   light(day, environment) { if (this.sun) this.scene.remove(this.sun); this.scene.add(this.sun = day.sun.clone()); this.scene.environment = environment; }
@@ -71,32 +58,43 @@ export class Rifle {
   /** The muzzle as the player sees it, moved from this lens to the world's. */
   muzzle(camera) {
     this.follow(camera); this.scene.updateMatrixWorld(true); this.camera.updateMatrixWorld(); camera.updateMatrixWorld();
-    const p = this.at.muzzle.clone().applyMatrix4(this.root.matrixWorld), far = p.distanceTo(camera.position);
+    const it = this.shown ? this.side : this, p = it.at.muzzle.clone().applyMatrix4(it.root.matrixWorld), far = p.distanceTo(camera.position);
+    p.toArray(this.flash.value); this.flash.value[3] = this.shown ? 0.5 : 0.95;
     p.project(this.camera); p.z = 0.5; p.unproject(camera).sub(camera.position).normalize();
     return p.multiplyScalar(far).add(camera.position);
   }
 
-  fired() { this.kickV = 5.5; this.slideV = 2.6; }
+  fired() { if (this.shown) this.side.fired(); else { this.kickV = 8.8; this.slideV = 3.7; } }
 
-  eject() {
-    const m = this.parts.case.clone(); m.position.copy(this.at.port).applyMatrix4(this.root.matrix); m.quaternion.copy(this.root.quaternion); this.hold.add(m);
+  eject({ parts, at, root } = this) {
+    const m = parts.case.clone(); m.position.copy(at.port).applyMatrix4(root.matrix); m.quaternion.copy(root.quaternion); this.hold.add(m);
     this.cases.push({ m, t: 0, v: V(1.15 + Math.random() * 0.4, 1.0 + Math.random() * 0.4, 0.35), w: V(3 + Math.random() * 6, 14 + Math.random() * 8, 5) });
   }
 
   update(dt, p, look) {
     if (!this.parts || !this.right) return;
-    const on = ease(0, 0.64, p.ads), t = GUN.bolt - p.bolt, r = p.reload > 0 ? GUN.reload - p.reload : -1;
+    const F = this.flash.value; F[3] = F[3] > 0.008 ? F[3] * Math.exp(-dt * 93) : 0;
+    // one goes down, then the other comes up
+    const turn = p.draw > 0 ? 1 - p.draw / (p.gun ? PISTOL.draw : GUN.draw) : 1, old = turn < 0.5, low = old ? (2 * turn) ** 2 : (2 - 2 * turn) ** 2;
+    this.shown = old ? 1 - p.gun : p.gun; this.root.visible = !this.shown; this.side.root.visible = !!this.shown;
+    const t = GUN.bolt - p.bolt, r = !p.gun && p.reload > 0 ? GUN.reload - p.reload : -1;
     const speed = Math.hypot(p.vx, p.vz), moving = p.ground ? Math.min(1, speed / MOVE.sprint) : 0;
     this.walk += dt * (4 + speed * 1.15);
     this.sprint += ((p.sprint ? 1 : 0) - this.sprint) * Math.min(1, dt * 11);
     for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 240) {        // small steps: a slow frame must not throw the rifle
       const h = Math.min(left, 1 / 240);
-      this.kickV -= (this.kick * 260 + this.kickV * 22) * h; this.kick += this.kickV * h;
-      this.slideV -= (this.slide * 900 + this.slideV * 34) * h; this.slide += this.slideV * h;
+      this.kickV -= (this.kick * 420 + this.kickV * 28) * h; this.kick += this.kickV * h;
+      this.slideV -= (this.slide * 1180 + this.slideV * 41) * h; this.slide += this.slideV * h;
     }
     this.lag.x += (Math.max(-0.05, Math.min(0.05, look.dyaw * 0.35)) - this.lag.x) * Math.min(1, dt * 12);
     this.lag.y += (Math.max(-0.04, Math.min(0.04, look.dpitch * 0.35)) - this.lag.y) * Math.min(1, dt * 12);
     this.dip += (Math.max(-0.05, Math.min(0.05, -p.vy * 0.006)) * (p.ground ? 0 : 1) - this.dip) * Math.min(1, dt * 9);
+
+    this.cases = this.cases.filter((c) => {
+      c.t += dt; c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotateX(c.w.x * dt); c.m.rotateY(c.w.y * dt);
+      if (c.t < 0.9) return true; this.hold.remove(c.m); return false;
+    });
+    if (this.shown) { this.lens.fill(0); this.glass.visible = false; if (this.side.update(dt, p, { walk: this.walk, bob: moving, sprint: this.sprint, lag: this.lag, dip: this.dip }, low)) this.eject(this.side); return; }
 
     // bolt: reach, lift, pull, push, lock, back to the grip
     let lift = 0, back = 0, work = 0, feeding = false;
@@ -119,25 +117,22 @@ export class Rifle {
     P.round.visible = back > 0.03 && feeding; P.round.position.z = Math.min(A.boltFace.z + BOLT_TRAVEL * 0.97, face);
     if (back > 0.85 && this.wasBack <= 0.85 && r < 0) this.eject();
     this.wasBack = back;
-    this.cases = this.cases.filter((c) => {
-      c.t += dt; c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotateX(c.w.x * dt); c.m.rotateY(c.w.y * dt);
-      if (c.t < 0.9) return true; this.hold.remove(c.m); return false;
-    });
 
     // hands
     const G = this.poses, knob = G.knob.p.clone().sub(A.bolt).applyAxisAngle(V(0, 0, 1), P.bolt.rotation.z).add(A.bolt).add(V(0, 0, P.bolt.position.z));
     const rp = G.grip.p.clone().lerp(knob, work).add(V(0.035, 0.0, 0.03).multiplyScalar(4 * work * (1 - work))), rq = G.grip.q.clone().slerp(E(0, 0, P.bolt.rotation.z).multiply(G.knob.q), work);
     this.right.hands[0].visible = work < 0.5; this.right.hands[1].visible = work >= 0.5;
-    this.place(this.right, rp, rq, ELBOW.right, 0.42);
+    this.right.place(rp, rq, ELBOW.right, 0.42);
     const magHand = G.mag.p.clone().add(P.mag.position).sub(A.mag);
-    this.place(this.left, G.cradle.p.clone().lerp(magHand, reach).add(V(-0.05, -0.03, 0).multiplyScalar(4 * reach * (1 - reach))), G.cradle.q.clone().slerp(G.mag.q, reach), ELBOW.left.clone().add(A.fore).add(V(-0.05, -0.08, 0.16).multiplyScalar(reach)), 0.7);
+    this.left.place(G.cradle.p.clone().lerp(magHand, reach).add(V(-0.05, -0.03, 0).multiplyScalar(4 * reach * (1 - reach))), G.cradle.q.clone().slerp(G.mag.q, reach), ELBOW.left.clone().add(A.fore).add(V(-0.05, -0.08, 0.16).multiplyScalar(reach)), 0.7);
 
-    const free = 1 - on, bob = moving * free, w = this.walk;
-    const x = 0.150 * free + Math.cos(w) * 0.011 * bob - this.sprint * 0.05 + this.lag.x * free - work * 0.075;
-    const y = -0.178 * free - SIGHT_Y * on + Math.abs(Math.sin(w)) * 0.013 * bob - this.sprint * 0.04 - this.lag.y * free + this.dip * free + drop * 0.105 + work * 0.050;
-    const z = -0.43 * free - 0.2 * on + this.kick * 0.5 - work * 0.05;
-    this.root.position.set(x, y, z);
-    this.root.rotation.set(this.kick * 0.9 * free + drop * 0.34 - this.sprint * 0.35 + work * 0.08, 0.045 * free + this.sprint * 0.75 + drop * 0.30, work * 0.42 - drop * 0.62 - this.lag.x * 1.4 * free);
-    this.root.updateMatrix();
+    // as it is held, and from there to the eye
+    const w = this.walk, root = this.root;
+    root.position.set(
+      0.150 + Math.cos(w) * 0.011 * moving - this.sprint * 0.05 + this.lag.x - work * 0.075,
+      -0.178 + Math.abs(Math.sin(w)) * 0.013 * moving - this.sprint * 0.04 - this.lag.y + this.dip + drop * 0.105 + work * 0.050 - low * 0.34,
+      -0.43 + this.kick * 0.54 - work * 0.05);
+    root.rotation.set(this.kick * 0.95 + drop * 0.34 - this.sprint * 0.35 + work * 0.08 - low * 0.75, 0.045 + this.sprint * 0.75 + drop * 0.30, work * 0.42 - drop * 0.62 - this.lag.x * 1.4);
+    root.updateMatrix(); raise(root, this.camera, this.name, p.ads, this.kick, this.lens, this.glass);
   }
 }

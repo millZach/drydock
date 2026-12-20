@@ -16,9 +16,8 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(opt.scale ?? 2) });
   page.on('pageerror', (e) => errs.add(e.stack));
   await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify(q)), { quality: 'high', rifle: opt.rifle ?? 'a', fov: Number(opt.fov ?? 90) });
-  await page.goto(`${opt.url ?? 'http://127.0.0.1:5180'}/?map=${opt.map ?? 'dock'}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
-  // on an upright screen the scope is as wide as the screen, not as tall
-  await page.addStyleTag({ content: `#menu${opt.hud ? '' : ', #score, #feed, #mine, #life, #ammo, #net'} { display: none !important } ${tall ? '#scope { background: radial-gradient(circle at center, transparent 0 45.4vw, rgba(8, 9, 10, .9) 46vw, #08090a 46.6vw) } #scope svg { width: 92vw; height: 92vw } #banner { font-size: 24px }' : ''}` });
+  await page.goto(`${opt.url ?? 'http://127.0.0.1:5180'}/?map=${opt.map ?? 'dock'}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => { drydock.view.pace.fixed = true; return drydock.view.sharp; });
+  await page.addStyleTag({ content: `#menu${opt.hud ? '' : ', #score, #feed, #mine, #life, #ammo, #net'} { display: none !important } ${tall ? '#banner { font-size: 24px }' : ''}` });
   await page.evaluate(`window.ghost = { dice: ${dice}, haunt: ${haunt}, will: ${will} }`);
   await page.evaluate(({ seed, from }) => {
     const g = drydock.game, late = [], wait = window.setTimeout; g.frame = () => {}; g.practice();
