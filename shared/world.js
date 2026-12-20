@@ -2,9 +2,9 @@
 // The capsule push and the walkable lift come from doom-town-zombies' collision.js.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SOLIDS, solidTriangles } from './map.js';
+import { solidTriangles } from './maps/build.js';
+import dock from './maps/dock.js';
 import { Nav } from './nav.js';
-import WAYS from './ways.json' with { type: 'json' };
 
 const _seg = new THREE.Line3();
 const _box = new THREE.Box3();
@@ -15,8 +15,8 @@ const _nrm = new THREE.Vector3();
 const _ray = new THREE.Ray();
 
 export class World {
-  constructor(solids = SOLIDS) {
-    const pos = [], owner = [];
+  constructor(map = dock) {
+    const pos = [], owner = [], { solids } = this.map = map;
     solids.forEach((s, i) => {
       const t = solidTriangles(s);
       for (const v of t) pos.push(...v);
@@ -30,8 +30,8 @@ export class World {
     this.index = g.index.array;
   }
 
-  /** Where people can stand and walk: saved by tools/nav.mjs for the dock, worked out on the spot for any other map. */
-  get nav() { return (this.ways ??= new Nav(this, this.solids === SOLIDS ? WAYS : null)); }
+  /** Where people can stand and walk: saved by tools/nav.mjs, or worked out on the spot for a map that has nothing saved. */
+  get nav() { return (this.ways ??= new Nav(this, this.map.ways)); }
 
   /**
    * Push a capsule out of the geometry. `lo`/`hi` are the end points of its core segment and are

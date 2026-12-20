@@ -5,7 +5,8 @@ bolt rhythm) under Halo 3 rules (one head shot or two body shots, two zoom level
 knocks you out of the scope). Three.js client; the server runs on Cloudflare, or in Node on your own computer.
 The repo, the folder, `window.drydock` and the saved settings keep the working title, Drydock. Nothing a player sees does.
 
-Read `docs/design.md` first: what Zach has decided, what is still open, and the quality bar.
+Read `docs/design.md` first: what Zach has decided, what is still open, and the quality bar. A second map is being made:
+`docs/hilltown.md` is its plan.
 
 ## Expensive to get wrong
 
@@ -17,12 +18,12 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
 - **`cmd.f` describes the last frame drawn**, not the next one. Changing the order inside
   `Game.frame` moves every shot by a frame of mouse travel.
 - **What you see is what stops a bullet.** The map's meshes and its collision come from the same list
-  (`shared/map.js`). Move a model and its collision together, then run `node tools/fit.mjs`: it fires shots
+  (`shared/maps/<id>.js`). Move a model and its collision together, then run `node tools/fit.mjs`: it fires shots
   at the art and at the collision and compares them.
 - **The soldier's head is drawn where head shots count.** `client/soldier.js` places the head first, from
   the eye height the server sends, and hangs the body from it. Keep it in step with `shared/hit.js`.
 - **`shared/nav.js` learns where people can walk from the collision itself.** Bots move on it and everyone comes back
-  to life on it (`pickSpawn`). The answer is saved in `shared/ways.json`, because working it out takes a server too long.
+  to life on it (`pickSpawn`). The answer is saved in `shared/maps/<id>.ways.json`, because working it out takes a server too long.
   After changing the map, run `node tools/nav.mjs`; `npm test` fails if you forget, or if a place cannot be reached.
 - **Every message to a Cloudflare object costs money, and so does every second one is awake.** Nothing may be sent to
   everybody at once, and the lobby must be able to sleep. `server/budget.js` adds up list prices and closes online play
@@ -105,6 +106,7 @@ every model that has marks. `client/materials.json` names the finishes: `materia
     npm test                                    # rules, server, lobby
     node tools/play.mjs                         # two browsers: lobby, practice, match, private link
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
+    node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
@@ -112,7 +114,9 @@ every model that has marks. `client/materials.json` names the finishes: `materia
     node tools/first.mjs --mbps 25              # how long a new visitor waits
     node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone
 
-The tools need a running server (`--url` for another one) and use installed Edge. Against Cloudflare, `crowd.mjs` needs
+The tools need a running server (`--url` for another one) and use installed Edge. Several agents share this computer, so start
+anything with a browser or Blender through `tools/turn.mjs`, which waits for a free place: `node tools/turn.mjs browsers -- node tools/play.mjs`.
+ Against Cloudflare, `crowd.mjs` needs
 `CROWD_KEY` from `.dev.vars` (ignored by git, also a Worker secret; never print it), or the connection limit stops it. Screenshots land in `tools/out`: look at them.
 Numbers about feel (sensitivity, kick, sway) cannot be proved by a script. Say so and ask Zach.
 

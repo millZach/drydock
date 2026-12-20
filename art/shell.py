@@ -1,4 +1,4 @@
-"""The dock itself: floor, walls, quays, stairs. Faces sit where shared/map.js says they are (within a few cm)."""
+"""The dock itself: floor, walls, quays, stairs. Faces sit where shared/maps/dock.js says they are (within a few cm)."""
 import math
 
 from kit import Kit

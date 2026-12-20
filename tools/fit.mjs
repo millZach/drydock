@@ -3,7 +3,10 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SOLIDS, solidTriangles } from '../shared/map.js';
+import dock from '../shared/maps/dock.js';
+import { solidTriangles } from '../shared/maps/build.js';
+
+const SOLIDS = dock.solids;
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
 const shots = arg('shots', 60000), limit = arg('limit', 0.25);

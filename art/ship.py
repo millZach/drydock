@@ -1,4 +1,4 @@
-"""The icebreaker HALDIS, in two halves on keel blocks with her middle open. The outline is hullSection() from shared/map.js."""
+"""The icebreaker HALDIS, in two halves on keel blocks with her middle open. The outline is hullSection() from shared/maps/dock.js."""
 import math
 
 from kit import Kit, V
@@ -7,7 +7,7 @@ DECK = 8.5
 
 
 def half(x, y):
-    """Half breadth of the hull at x and height y. Same curve as shared/map.js."""
+    """Half breadth of the hull at x and height y. Same curve as shared/maps/dock.js."""
     c = lambda v: max(0.0, min(1.0, v))
     t, b = c((x - 15) / 10.6), c((x - 15) / 9.2)
     deck, kl = 0.35 + 4.65 * (1 - t ** 3) ** 0.8, 4.2 * (1 - b * b) ** 0.9

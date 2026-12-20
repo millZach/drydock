@@ -1,4 +1,4 @@
-"""Cover in the lanes and on the quays. Every piece fills its box in shared/map.js, because that box is what stops a bullet."""
+"""Cover in the lanes and on the quays. Every piece fills its box in shared/maps/dock.js, because that box is what stops a bullet."""
 import math
 
 from container import H as CH, container

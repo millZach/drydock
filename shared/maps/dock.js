@@ -2,28 +2,11 @@
 // builds the visible meshes from the same list, so what you see is what stops a bullet.
 //
 // Axes: x runs along the dock (spawns at either end), z across it, y up. Floor is y = 0.
-// Everything placed with pair() is repeated turned 180 degrees, so both ends are identical.
 
-const solids = [];
-const quad = (a, b, c, d) => [a, b, c, a, c, d];
+import { layout } from './build.js';
+import ways from './dock.ways.json' with { type: 'json' };
 
-/** Axis-aligned box (optionally turned by ry). x, z = centre, y = underside. */
-function box(x, y, z, w, h, d, mat, ry = 0) {
-  solids.push({ kind: 'box', x, y, z, w, h, d, mat, ry });
-}
-/** Solid wedge climbing along x from (x0, y0) to (x1, y1). */
-function ramp(x0, x1, z0, z1, y0, y1, mat) {
-  solids.push({ kind: 'ramp', x0, x1, z0, z1, y0, y1, mat });
-}
-function pair(fn) {
-  const from = solids.length;
-  fn();
-  for (const s of solids.slice(from)) {
-    if (s.kind === 'box') solids.push({ ...s, x: -s.x, z: -s.z });
-    else if (s.kind === 'mesh') solids.push({ ...s, tris: s.tris.map(([x, y, z]) => [-x, y, -z]) });
-    else solids.push({ ...s, x0: -s.x0, x1: -s.x1, z0: -s.z1, z1: -s.z0 });
-  }
-}
+const { solids, box, ramp, mesh, pair } = layout();
 
 export const QUAY = 4.5;
 export const BRIDGE = 10;
@@ -68,7 +51,7 @@ function hull() {
     for (let j = 0; j < n; j++) { const k = (j + 1) % n; add(a[j], b[j], b[k]); add(a[j], b[k], a[k]); }
   }
   for (let j = 1; j + 1 < n; j++) { add(first[0], first[j], first[j + 1]); add(last[0], last[j + 1], last[j]); }
-  solids.push({ kind: 'mesh', tris, mat: 'steel' });
+  mesh(tris, 'steel');
 }
 pair(() => {
   hull();
@@ -127,32 +110,15 @@ pair(() => {
   box(-18.5, QUAY, 18.2, 2, 1.15, 1.4, 'crate');
 });
 
-export const SOLIDS = solids;
-
 /** Where a match starts, per end; after that people come back anywhere out of sight (nav.js). yaw 0 looks along -z, so +x players look toward -x. */
 const end = (sx) => [
   [33, 0, -11], [33, 0, 0], [33, 0, 11], [34, QUAY, 19.4], [34, QUAY, -19.4],
 ].map(([x, y, z]) => ({ x: x * sx, y, z: z * sx, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 }));
-export const SPAWNS = [end(1), end(-1)];
 
-/** Triangles of one solid as [x,y,z] corners, wound counter-clockwise seen from outside. */
-export function solidTriangles(s) {
-  if (s.kind === 'mesh') return s.tris;
-  if (s.kind === 'box') {
-    const hw = s.w / 2, hd = s.d / 2, c = Math.cos(s.ry), n = Math.sin(s.ry);
-    const p = (x, y, z) => [s.x + x * c + z * n, s.y + y, s.z - x * n + z * c];
-    const a = p(-hw, 0, -hd), b = p(hw, 0, -hd), d = p(hw, 0, hd), e = p(-hw, 0, hd);
-    const A = p(-hw, s.h, -hd), B = p(hw, s.h, -hd), D = p(hw, s.h, hd), E = p(-hw, s.h, hd);
-    return [
-      ...quad(E, D, B, A), ...quad(a, b, d, e),
-      ...quad(e, d, D, E), ...quad(b, a, A, B),
-      ...quad(d, b, B, D), ...quad(a, e, E, A),
-    ];
-  }
-  const { x0, x1, z0, z1, y0, y1 } = s;
-  const a = [x0, y0, z0], b = [x0, y0, z1], c = [x1, y0, z0], d = [x1, y0, z1], C = [x1, y1, z0], D = [x1, y1, z1];
-  const tris = [...quad(a, b, D, C), ...quad(a, c, d, b), ...quad(c, C, D, d), a, C, c, b, d, D];
-  // the list above is wound for x1 > x0; a ramp climbing toward -x needs it flipped
-  if (x1 < x0) for (let i = 0; i < tris.length; i += 3) [tris[i + 1], tris[i + 2]] = [tris[i + 2], tris[i + 1]];
-  return tris;
-}
+export default {
+  id: 'dock', name: 'Dry Dock', solids, ways,
+  spawns: [end(1), end(-1)],
+  grid: { x: 35.5, z: 21.5, top: 25 },
+  rest: (n) => Math.abs(n.y) < 0.05 || Math.abs(n.y - QUAY) < 0.05,       // on the floor or a quay, never on the crane, the ship or the stairs
+  leaps: QUAY + 1,
+};

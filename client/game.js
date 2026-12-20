@@ -1,6 +1,5 @@
 // The player loop: read input, run ticks ahead of the server, correct when it disagrees, draw.
 import { BTN, DT, GUN, LIFE, MATCH } from '../shared/config.js';
-import { SPAWNS } from '../shared/map.js';
 import { newPlayer, stepPlayer, canFire, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 import { Skirmish } from '../shared/bots.js';
@@ -20,7 +19,7 @@ export class Game {
     this.assist = new Assist();
     this.orbit = 0;
     this.onRound = () => {};        // practice is over: who won
-    this.reset(SPAWNS[0][1]);
+    this.reset(world.map.spawns[0][1]);
   }
 
   reset(at) {

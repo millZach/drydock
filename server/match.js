@@ -1,7 +1,6 @@
 // One 1v1 match. The server runs every command itself; a client never reports a hit, only where it
 // was looking and which moment of the enemy it had on screen.
 import { BTN, GUN, LIFE, MATCH, TICK } from '../shared/config.js';
-import { SPAWNS } from '../shared/map.js';
 import { pickSpawn } from '../shared/nav.js';
 import { newPlayer, stepPlayer } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
@@ -42,8 +41,8 @@ export class Match {
       who, i, queue: [], last: 0, tokens: BURST, history: [], yaw: 0, pitch: 0,
       kills: 0, shots: 0, hits: 0, heads: 0, respawnAt: 0, p: null, dirty: true, came: [],
     }));
-    const at = Math.floor(rnd() * SPAWNS[0].length), flip = rnd() < 0.5 ? 0 : 1;                          // mirror images of each other, so neither has the better start
-    this.sides.forEach((s) => this.spawn(s, SPAWNS[s.i ^ flip][at], now, true));
+    const { spawns } = world.map, at = Math.floor(rnd() * spawns[0].length), flip = rnd() < 0.5 ? 0 : 1;                          // mirror images of each other, so neither has the better start
+    this.sides.forEach((s) => this.spawn(s, spawns[s.i ^ flip][at], now, true));
     this.sides.forEach((s) => s.who.send({
       t: 'start', you: s.i, names: people.map(w => w.name), spawn: s.spawnAt,
       now, liveAt: this.liveAt, endAt: this.endAt, kills: MATCH.kills,

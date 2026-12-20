@@ -1,28 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../shared/world.js';
-import { SPAWNS, SOLIDS, QUAY, BRIDGE, solidTriangles } from '../shared/map.js';
+import { MAPS } from '../shared/maps/index.js';
+import { solidTriangles } from '../shared/maps/build.js';
+import dock, { QUAY, BRIDGE } from '../shared/maps/dock.js';
 import { Nav, pickSpawn } from '../shared/nav.js';
 import { Skirmish } from '../shared/bots.js';
 import { newPlayer, stepPlayer, spreadOf, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
 import { BTN, DT, GUN, MOVE, TICK } from '../shared/config.js';
 
-const world = new World();
+const world = new World(dock), SPAWNS = dock.spawns, WORLDS = Object.values(MAPS).map((m) => (m === dock ? world : new World(m)));
 let seq = 0;
 const cmd = (o = {}) => ({ s: ++seq, b: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, ...o });
 const at = (x, y, z) => newPlayer({ x, y, z });
 /** Run `secs` with a command (or a function of the tick number) and collect events. */
-function run(p, secs, c) {
+function run(p, secs, c, on = world) {
   const evs = [];
-  for (let i = 0; i < Math.round(secs * TICK); i++) evs.push(stepPlayer(p, cmd(typeof c === 'function' ? c(i) : c), world));
+  for (let i = 0; i < Math.round(secs * TICK); i++) evs.push(stepPlayer(p, cmd(typeof c === 'function' ? c(i) : c), on));
   return evs;
 }
 const dice = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const eyeOf = (p) => [p.x, p.y + p.eye, p.z];
 
 test('every solid is closed and wound outward', () => {
-  for (const s of SOLIDS) {
+  for (const s of Object.values(MAPS).flatMap((m) => m.solids)) {
     const t = solidTriangles(s);
     let vol = 0;
     for (let i = 0; i < t.length; i += 3) {
@@ -35,8 +37,8 @@ test('every solid is closed and wound outward', () => {
         const a = id(t[i + j]), b = id(t[i + (j + 1) % 3]);
         if (a !== b) { edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) ?? 0) + 1); edges.set(`${b}|${a}`, (edges.get(`${b}|${a}`) ?? 0) - 1); }
       }
-      assert.ok([...edges.values()].every((n) => n === 0), 'the hull has a hole in it');
-      assert.ok(vol > 500, `hull volume ${vol}`);
+      assert.ok([...edges.values()].every((n) => n === 0), 'a shape has a hole in it');
+      assert.ok(vol > 0, `volume ${vol}: inside out`);
       continue;
     }
     const want = s.kind === 'box' ? s.w * s.h * s.d : Math.abs((s.x1 - s.x0) * (s.z1 - s.z0) * (s.y1 - s.y0)) / 2;
@@ -45,21 +47,21 @@ test('every solid is closed and wound outward', () => {
 });
 
 test('no spawn can see an enemy spawn, at any height or while jumping', () => {
-  for (const a of SPAWNS[0]) for (const b of SPAWNS[1]) for (const ha of [1.05, 1.62, 3.0]) for (const hb of [0.5, 1.05, 1.7, 3.1]) {
-    assert.ok(!world.clear(a.x, a.y + ha, a.z, b.x, b.y + hb, b.z), `${JSON.stringify(a)} sees ${JSON.stringify(b)} at ${ha}/${hb}`);
+  for (const w of WORLDS) for (const a of w.map.spawns[0]) for (const b of w.map.spawns[1]) for (const ha of [1.05, 1.62, 3.0]) for (const hb of [0.5, 1.05, 1.7, 3.1]) {
+    assert.ok(!w.clear(a.x, a.y + ha, a.z, b.x, b.y + hb, b.z), `${w.map.id}: ${JSON.stringify(a)} sees ${JSON.stringify(b)} at ${ha}/${hb}`);
   }
 });
 
 test('players stand still where they spawn', () => {
-  for (const s of SPAWNS.flat()) {
+  for (const w of WORLDS) for (const s of w.map.spawns.flat()) {
     const p = newPlayer(s);
-    run(p, 1, {});
+    run(p, 1, {}, w);
     assert.ok(Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 0.02, `moved from ${JSON.stringify(s)} to ${p.x},${p.y},${p.z}`);
   }
 });
 
-test('shared/ways.json was saved from this map: if not, run node tools/nav.mjs', () => {
-  assert.deepEqual(new Nav(new World()).save(), world.nav.save());
+test('the saved ways belong to the map as it is now: if not, run node tools/nav.mjs', () => {
+  for (const w of WORLDS) assert.deepEqual(new Nav(new World(w.map)).save(), w.nav.save(), w.map.id);
 });
 
 test('the walkable map: every floor is on it, and every edge can really be walked by a player', () => {

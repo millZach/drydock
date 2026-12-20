@@ -33,6 +33,8 @@
 - Kills, deaths, headshots and assists can be seen while playing: your own all the time, everybody's while Tab (View on a
   controller) is held and at the end. An assist is a wound on somebody another player then kills before it has healed, so
   a match, with only two people in it, has none.
+- A second map, **Hill Town** (2026-12-19): white houses on a steep Mediterranean hillside at sunset. See `docs/hilltown.md`.
+  Matches pick a map at random; in practice you choose.
 
 ## Open
 

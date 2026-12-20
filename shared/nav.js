@@ -2,9 +2,8 @@
 // follows the map when the map changes. Bots walk it (shared/bots.js) and everybody's respawns are picked from it.
 import * as THREE from 'three';
 import { MOVE } from './config.js';
-import { QUAY, SPAWNS } from './map.js';
 
-const X = 35.5, Z = 21.5, NX = 2 * X + 1, NZ = 2 * Z + 1, R = MOVE.radius, H = MOVE.height;
+const R = MOVE.radius, H = MOVE.height;
 const AROUND = [[1, 0], [0, 1], [1, 1], [1, -1]];
 export const WALK = 0, DROP = 1, JUMP = 2;
 const lo = new THREE.Vector3(), hi = new THREE.Vector3();
@@ -12,22 +11,24 @@ const lo = new THREE.Vector3(), hi = new THREE.Vector3();
 export class Nav {
   /** saved: what save() gave for this same map. Without it everything is worked out again, which takes most of a second. */
   constructor(world, saved) {
-    this.world = world; this.nodes = []; this.cells = Array.from({ length: NX * NZ }, () => []);
+    const { x: X, z: Z } = world.map.grid, NX = 2 * X + 1, NZ = 2 * Z + 1;
+    Object.assign(this, { world, map: world.map, X, Z, NX, NZ, nodes: [], cells: Array.from({ length: NX * NZ }, () => []) });
     if (saved) return void this.restore(saved);
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) for (const y of this.floors(i - X, j - Z)) {
       this.cells[j * NX + i].push(this.nodes.length); this.nodes.push({ i: this.nodes.length, x: i - X, y, z: j - Z, to: [] });
     }
     for (const a of this.nodes) for (const [dx, dz] of AROUND) for (const i of this.cell(a.x + dx, a.z + dz)) { const b = this.nodes[i]; if (!this.walk(a, b)) { this.hop(a, b); this.hop(b, a); } }
-    for (const a of this.nodes) if (a.y > QUAY + 1) this.leaps(a);
+    for (const a of this.nodes) if (a.y > this.map.leaps) this.leaps(a);
     this.prune();
-    /** Places to come back to life: on the floor or a quay, never on the crane, the ship or the stairs. */
-    this.spots = this.nodes.filter((n) => (Math.abs(n.y) < 0.05 || Math.abs(n.y - QUAY) < 0.05) && n.to.length >= 5 && this.stands(n.x, n.y, n.z, 0.002));
+    /** Places to come back to life. */
+    this.spots = this.nodes.filter((n) => this.map.rest(n) && n.to.length >= 5 && this.stands(n.x, n.y, n.z, 0.002));
   }
 
   /** Everything above as plain numbers: per place its cell, height and ways on, then the numbers of the places to come back to life. */
-  save() { return { places: this.nodes.map((n) => [(n.z + Z) * NX + n.x + X, n.y, ...n.to.flatMap((e) => [e.n, e.d, e.how])]), spots: this.spots.map((n) => n.i) }; }
+  save() { return { places: this.nodes.map((n) => [(n.z + this.Z) * this.NX + n.x + this.X, n.y, ...n.to.flatMap((e) => [e.n, e.d, e.how])]), spots: this.spots.map((n) => n.i) }; }
 
   restore({ places, spots }) {
+    const { X, Z, NX } = this;
     this.nodes = places.map(([c, y, ...ways], i) => {
       this.cells[c].push(i); const to = []; for (let k = 0; k < ways.length; k += 3) to.push({ n: ways[k], d: ways[k + 1], how: ways[k + 2] });
       return { i, x: c % NX - X, y, z: Math.floor(c / NX) - Z, to };
@@ -35,7 +36,7 @@ export class Nav {
     this.spots = spots.map((i) => this.nodes[i]);
   }
 
-  cell(x, z) { const i = Math.round(x + X), j = Math.round(z + Z); return i < 0 || j < 0 || i >= NX || j >= NZ ? [] : this.cells[j * NX + i]; }
+  cell(x, z) { const { X, Z, NX, NZ } = this, i = Math.round(x + X), j = Math.round(z + Z); return i < 0 || j < 0 || i >= NX || j >= NZ ? [] : this.cells[j * NX + i]; }
 
   stands(x, y, z, slack = 0.03) {
     lo.set(x, y + R + 0.03, z); hi.set(x, y + H - R + 0.03, z); this.world.capsule(lo, hi, R, 0.55);
@@ -46,7 +47,7 @@ export class Nav {
   firm(x, y, z) { return [[0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]].every(([a, b]) => { const g = this.world.ground(x + a, y + 0.3, z + b, 0.6); return g !== null && Math.abs(g - y) < 0.2; }); }
 
   floors(x, z) {
-    const out = []; let y = 25;
+    const out = []; let y = this.map.grid.top;
     for (let n = 0; n < 12; n++) {
       const h = this.world.raycast(x, y, z, 0, -1, 0, y + 0.5); if (!h) break;
       const at = y - h.dist; if (h.ny > 0.7 && !this.world.raycast(x, at + 0.05, z, 0, 1, 0, H) && this.stands(x, at, z) && this.firm(x, at, z)) out.push(at);
@@ -88,7 +89,7 @@ export class Nav {
 
   /** Keep only places you can walk to from a spawn and get back from. */
   prune() {
-    const flood = (next) => { const seen = new Set([this.near(SPAWNS[0][1]).i]), todo = [...seen]; while (todo.length) for (const n of next(todo.pop())) if (!seen.has(n)) { seen.add(n); todo.push(n); } return seen; };
+    const flood = (next) => { const seen = new Set([this.near(this.map.spawns[0][1]).i]), todo = [...seen]; while (todo.length) for (const n of next(todo.pop())) if (!seen.has(n)) { seen.add(n); todo.push(n); } return seen; };
     const back = this.nodes.map(() => []); for (const a of this.nodes) for (const e of a.to) back[e.n].push(a.i);
     const there = flood((i) => this.nodes[i].to.map((e) => e.n)), home = flood((i) => back[i]), keep = this.nodes.filter((n) => there.has(n.i) && home.has(n.i)), now = new Map(keep.map((n, i) => [n.i, i]));
     this.cells = this.cells.map((c) => c.filter((i) => now.has(i)).map((i) => now.get(i)));
@@ -105,7 +106,7 @@ export class Nav {
     return best;
   }
 
-  /** The way that shows the most, rather toward the middle of the dock than away from it. */
+  /** The way that shows the most, rather toward the middle of the map than away from it. */
   face(n) {
     let best = 0, most = -1;
     for (let k = 0; k < 16; k++) {
