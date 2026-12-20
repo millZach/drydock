@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../shared/world.js';
+import { MAPS } from '../shared/maps/index.js';
 import { Lobby } from '../server/lobby.js';
 import { Room, isRoom } from '../server/room.js';
 import { Budget } from '../server/budget.js';
@@ -219,8 +220,8 @@ test('online play stops at the spending limit, running matches finish, and next 
 
 // ---- rooms
 function room(id = 'enam.0123456789abcdef0123456789', opt = {}) {
-  const ends = []; const r = new Room({ id, world, end: (v) => ends.push(v), ...opt });
-  const j = async (name, now = 0, extra = {}) => { const log = [], s = r.join({ send: (m) => log.push(structuredClone(m)), ...extra }, now); if (!s) return null; s.of = (t) => log.filter((m) => m.t === t); await r.message(s, { t: 'hello', name }, now); return s; };
+  const ends = []; const r = new Room({ id, end: (v) => ends.push(v), ...opt });
+  const j = async (name, now = 0, { hello, ...extra } = {}) => { const log = [], s = r.join({ send: (m) => log.push(structuredClone(m)), ...extra }, now); if (!s) return null; s.of = (t) => log.filter((m) => m.t === t); await r.message(s, { t: 'hello', name, ...hello }, now); return s; };
   return { r, j, ends };
 }
 
@@ -259,7 +260,7 @@ test('leaving a match gives the other player the win, a rematch needs both, and 
 test('a room that slept through the results still knows who wanted a rematch', async () => {
   const kept = [], { r, j } = room(undefined, {}), keep = (i) => ({ keep: (v) => { kept[i] = structuredClone(v); } });
   const a = await j('Ann', 0, keep(0)); await j('Bo', 0, keep(1)); r.tick(3001); r.match.finish('time'); await r.message(a, { t: 'again' }, 4000);
-  const two = new Room({ id: r.id, world }), log = [], back = kept.map((was) => two.join({ send: (m) => log.push(m.t), was }, 5000));
+  const two = new Room({ id: r.id }), log = [], back = kept.map((was) => two.join({ send: (m) => log.push(m.t), was }, 5000));
   assert.equal(two.phase, 'over'); await two.message(back[1], { t: 'again' }, 5000);
   assert.deepEqual(log, ['rivalReady', 'found', 'found']);
 });
@@ -267,6 +268,51 @@ test('a room that slept through the results still knows who wanted a rematch', a
 test('no money left: both are told, and no match starts', async () => {
   const { r, j } = room('abcd12', { begin: async () => false }), a = await j('Ann'), b = await j('Bo');
   for (const s of [a, b]) assert.equal(s.of('closed').length, 1); assert.ok(!r.busy());
+});
+
+// ---- which map
+/** A second map that is open, for as long as a test takes: the dock's rules under another name. */
+const withTwo = (t) => { MAPS.other = { ...MAPS.dock, id: 'other', open: true }; t.after(() => { delete MAPS.other; }); };
+const BOTH = ['dock', 'other'], has = (...maps) => ({ hello: { maps } });
+
+test('the lobby sends only people to each other who have a map in common, and sleeps while nobody has', (t) => {
+  withTwo(t); const { l, j, run } = lobby(), [a, b, c] = ['Ann', 'Bo', 'Cy'].map((n) => j(n)), look = (w, maps, now) => l.message(w, { t: 'find', maps }, now);
+  look(a, ['dock'], 0); look(b, ['other', 'nowhere'], 0); run(0, 60000); assert.equal(a.of('go').length, 0); assert.equal(l.due(), null);
+  l.message(b, { t: 'maps', maps: BOTH }, 60000); run(60000, 61000); assert.equal(a.of('go')[0].room, b.of('go')[0].room);
+  look(c, ['other'], 62000); find(l, 62000, a); run(62000, 63000); assert.equal(c.of('go').length, 0, 'a page that does not say has the dock');
+  look(b, BOTH, 63000); run(63000, 64000); assert.equal(b.of('go').length, 2);
+});
+
+test('a match is on a map both have, and a rematch picks again', async (t) => {
+  withTwo(t); let dice = 0.9; const { r, j } = room(undefined, { rnd: () => dice });
+  const a = await j('Ann', 0, has(...BOTH)), b = await j('Bo', 0, has('other', 'nowhere'));
+  assert.equal(a.of('found')[0].map, 'other'); r.tick(3001); assert.equal(b.of('start')[0].map, 'other'); assert.equal(r.match.world.map.id, 'other');
+  await r.message(b, { t: 'maps', maps: BOTH }, 3500); r.match.finish('time'); dice = 0;
+  for (const s of [a, b]) await r.message(s, { t: 'again' }, 4000);
+  r.tick(7001); assert.equal(a.of('start')[1].map, 'dock'); assert.equal(b.of('found')[1].map, 'dock');
+});
+
+test('a page from before there was a second map plays the dock', async (t) => {
+  withTwo(t); const { r, j } = room('abcd12', { rnd: () => 0.99 }), a = await j('Ann', 0, { hello: { maps: BOTH, map: 'other' } }); await j('Bo');
+  r.tick(3001); assert.equal(a.of('start')[0].map, 'dock');
+});
+
+test('the host of a private match chooses, and both wait until the other one has that map', async (t) => {
+  withTwo(t); const { r, j } = room('abcd12', { rnd: () => 0 }), a = await j('Ann', 0, has(...BOTH)); await r.message(a, { t: 'map', map: 'other' }, 10);
+  const b = await j('Bo', 100, has('dock')); for (const s of [a, b]) { assert.equal(s.of('wait').at(-1).map, 'other'); assert.equal(s.of('found').length, 0); }
+  assert.ok(!r.busy(), 'asleep meanwhile'); r.leave(b, 200); assert.equal(a.of('wait').at(-1).map, undefined);
+  const c = await j('Cy', 300, has('dock')); await r.message(c, { t: 'maps', maps: BOTH }, 900); assert.equal(c.of('found')[0].map, 'other'); r.tick(3901);
+  r.match.finish('time'); await r.message(a, { t: 'map', map: null }, 4000); for (const s of [a, c]) await r.message(s, { t: 'again' }, 4100);
+  assert.equal(a.of('found')[1].map, 'dock');
+  const p = room(undefined, { rnd: () => 0 }), d = await p.j('Di', 0, { hello: { maps: BOTH, map: 'other' } }); await p.j('Ed', 0, has(...BOTH)); assert.equal(d.of('found')[0].map, 'dock', 'strangers do not choose');
+});
+
+test('who wanted what survives the sleep, and a closed map is never played', async (t) => {
+  withTwo(t); const kept = [], { r, j } = room('abcd12'), a = await j('Ann', 0, { keep: (v) => { kept[0] = structuredClone(v); }, hello: { maps: BOTH, map: 'other' } });
+  const two = new Room({ id: r.id }), log = [], back = two.join({ send: (m) => log.push(m), was: kept[0] }, 5000), b = two.join({ send() {} }, 5000);
+  await two.message(b, { t: 'hello', name: 'Bo', maps: BOTH }, 5000); assert.ok(back.here); assert.equal(log[0].map, 'other');
+  MAPS.other.open = false; const x = room('abcd13'), c = await x.j('Cy', 0, { hello: { maps: BOTH, map: 'other' } }); await x.j('Di', 0, has(...BOTH)); assert.equal(c.of('found')[0].map, 'dock');
+  assert.equal(a.of('found').length, 0);
 });
 
 // ---- strangers

@@ -25,7 +25,7 @@
   predict where anyone comes back, in practice or in a match.
 - Subagents run on Opus 5.5 at xhigh only.
 - Online play runs on Zach's Cloudflare account with a limit of $25 a month. The test version is up at an address
-  nobody is told about. Zach deploys the public page, on Vercel or GitHub, and plans to post the game on X.
+  nobody is told about. The public page is on Vercel, set up on 2026-12-19 because Zach asked for it. They plan to post the game on X.
 - The game is called **Bolt**.
 - No phone play. A phone or tablet gets one sentence. Three designed phone pages, one of them a small game, were offered and turned down.
 - However fast a flick is, all of it counts.

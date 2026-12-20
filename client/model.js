@@ -7,12 +7,14 @@ export async function loadModel(name) {
   return readModel(await fetchModel(`${name}.bin`));
 }
 
-export function readModel(buf) {
+/** With `rest`, `await rest()` comes before every mesh: the biggest takes a few milliseconds. */
+export async function readModel(buf, rest) {
   const u32 = new Uint32Array(buf, 0, 2);
   if (u32[0] !== 0x4b434f44) throw new Error('not a model file');
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, u32[1])));
-  const start = 8 + u32[1];
-  const meshes = head.meshes.map((m) => {
+  const start = 8 + u32[1], meshes = [];
+  for (const m of head.meshes) {
+    await rest?.();
     const at = start + m.at, stride = m.uv ? 20 : m.skin ? 24 : 16, g = new THREE.BufferGeometry();
     const raw = new Uint16Array(buf, at, m.v * stride / 2), pos = new Float32Array(m.v * 3);
     for (let i = 0, j = 0; i < m.v; i++, j += stride / 2) for (let k = 0; k < 3; k++) pos[i * 3 + k] = m.min[k] + raw[j + k] / 65535 * m.size[k];
@@ -27,7 +29,7 @@ export function readModel(buf) {
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + m.v * stride, m.i), 1));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(...m.min), new THREE.Vector3(...m.min.map((v, k) => v + m.size[k])));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    return { name: m.name, decal: !!m.uv, skin: !!m.skin, geometry: g };
-  });
+    meshes.push({ name: m.name, decal: !!m.uv, skin: !!m.skin, geometry: g });
+  }
   return { ...head, meshes };
 }

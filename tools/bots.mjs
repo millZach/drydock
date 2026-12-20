@@ -1,6 +1,6 @@
 // Practice in a real browser: the bots move, shoot each other and you, you come back somewhere new, the score follows, and it ends.
-//   node tools/bots.mjs [--url http://127.0.0.1:5180]
-import { check, done, get, player, problems, shot, until } from './lib.mjs';
+//   node tools/bots.mjs [--url http://127.0.0.1:5180] [--map dock]
+import { check, done, duel, get, player, problems, shot, until } from './lib.mjs';
 
 try {
   const a = await player('Rook'); await a.click('#range'); await until(a, () => drydock.input.locked && drydock.game.live);
@@ -14,8 +14,8 @@ try {
   });
   check(r.lines.some((l) => /killed you/.test(l)) && r.lines.some((l) => !/you/i.test(l)), `they shoot you and each other: ${r.lines.slice(0, 3).join(' | ')}`);
   check(new Set(r.at).size >= 4 && new Set(r.at).size === r.at.length, `you came back in ${new Set(r.at).size} different places`); check(r.shown === String(r.deaths), `the screen says ${r.shown} deaths`);
-  // and your own rifle counts: put one in front of you and shoot it with a real click
-  const target = () => get(a, () => { const g = drydock.game, b = g.bots.bots[0]; g.bots.still = true; Object.assign(g.p, { x: 24, y: 0, z: 6.2, vx: 0, vz: 0, hp: 100, dead: 0, ammo: 5, reload: 0, bolt: 0 }); for (const [i, o] of g.bots.bots.entries()) { o.p.y = i ? -40 : 0; o.was = { ...o.p }; } Object.assign(b.p, { x: 14, y: 0, z: 6.2, dead: 0, hp: 100, eye: 1.62 }); b.was = { ...b.p }; g.yaw = Math.PI / 2; g.pitch = Math.atan2(0.05, 10); window.kills = g.bots.you.kills; });
+  // and your own rifle counts: put one in front of you and shoot it with a real click, whoever moves this computer's mouse meanwhile
+  const spots = await duel(a), target = () => get(a, ([near, far]) => { const g = drydock.game, b = g.bots.bots[0]; drydock.settings.sens = 0; g.bots.still = true; Object.assign(g.p, { ...near, vx: 0, vz: 0, hp: 100, dead: 0, ammo: 5, reload: 0, bolt: 0 }); for (const [i, o] of g.bots.bots.entries()) { o.p.y = i ? -40 : 0; o.was = { ...o.p }; } Object.assign(b.p, { ...far, dead: 0, hp: 100, eye: 1.62 }); b.was = { ...b.p }; g.yaw = Math.atan2(near.x - far.x, near.z - far.z); g.pitch = Math.atan2(0.05, Math.hypot(near.x - far.x, near.z - far.z)); window.kills = g.bots.you.kills; }, spots);
   await target(); await a.mouse.down({ button: 'right' }); await until(a, () => { const g = drydock.game; return g.p.ads === 1 && g.hurt === 0 && Math.hypot(g.kick.p, g.kick.vp, g.kick.y, g.kick.vy) < 0.001; }); await a.mouse.down(); await a.mouse.up(); await until(a, () => drydock.game.bots.you.kills === window.kills + 1);
   await shot(a, '41-bot-killed'); check(/Headshot/.test(await get(a, () => document.getElementById('note').textContent)), 'a shot through the scope kills a bot and says headshot');
   const still = await get(a, async () => { const g = drydock.game; g.bots.still = false; g.live = false; const t = g.bots.t; await new Promise((ok) => setTimeout(ok, 400)); const same = g.bots.t === t; g.live = true; return same; }); check(still, 'nobody fights while the menu is open');
