@@ -18,10 +18,10 @@
     "flag": { "base": "concrete_floor_02", "under": "rock_boulder_dry", "tint": "#8f877a", "keep": 0.25, "rust": 0.3, "wear": 0.2, "metal": 0 },
     "flag_dark": { "base": "concrete_floor_02", "under": "rock_boulder_dry", "tint": "#716c66", "keep": 0.25, "rust": 0.28, "wear": 0.2, "metal": 0 },
     "stone": { "base": "rock_boulder_dry", "under": "concrete_floor_02", "tint": "#a89d8b", "keep": 0.35, "rust": 0.3, "wear": 0.12, "metal": 0 },
-    "rock": { "base": "rock_boulder_dry", "under": "concrete_floor_02", "tint": "#7d7365", "keep": 0.3, "rust": 0.42, "wear": 0.1, "streak": 0.3, "metal": 0 },
 
     "tile": { "base": "red_plaster_weathered", "under": "rock_boulder_dry", "tint": "#a9583a", "keep": 0.25, "rust": 0.32, "wear": 0.2, "rough": 0.85, "metal": 0 },
     "tile_old": { "base": "red_plaster_weathered", "under": "rock_boulder_dry", "tint": "#a87a5c", "keep": 0.2, "rust": 0.46, "wear": 0.2, "rough": 0.88, "metal": 0 },
+    "citrus": { "base": "red_plaster_weathered", "under": "red_plaster_weathered", "tint": "#d98a1c", "keep": 0.0, "rust": 0.0, "rough": 0.5, "metal": 0 },
     "clay": { "base": "red_plaster_weathered", "under": "patterned_clay_plaster", "tint": "#b06a47", "keep": 0.2, "rust": 0.26, "wear": 0.15, "rough": 0.8, "metal": 0 },
 
     "paint_blue": { "base": "rough_wood", "under": "rough_wood", "tint": "#3f6c93", "keep": 0.05, "rust": 0.34, "wear": 0.5, "streak": 0.3, "rough": 0.62, "metal": 0 },
