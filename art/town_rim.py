@@ -727,7 +727,7 @@ def shoreline(k):
         with k.at(x, SEA - 0.16, z, ry=ry):
             quay.boat(k, l=5.0, hull=hull, band=band); floor(k, 4.84, 2.0, 0.95, 0.2, [(i - 4.5) * 0.16 for i in range(10)])      # its sides lean in by 3% at that height
         for e in (-1, 1):
-            quay.rope(k, (x + e * 1.4, -0.05, 25.02), (x + e * 2.2 * math.cos(ry), SEA + 0.81, z - e * 2.2 * math.sin(ry)), 0.25)
+            quay.rope(k, (x + e * 1.4, -0.05, 25.02), (x + e * 2.51 * math.cos(ry), SEA + 0.93, z - e * 2.51 * math.sin(ry)), 0.25)      # to the stem posts
     W, B, G = 'paint_white', 'paint_blue', 'paint_green'
     for x, z, ry, l, rig, hull, band in ((17, 33, 0.5, 4.4, '', B, W), (27, 38, -0.35, 7.4, 'cabin', W, B), (12, 42, 1.15, 6.2, 'mast', W, G), (34, 45, 0.15, 4.0, 'stern', 'ochre', W), (-4, 37.5, 2.4, 4.2, 'stern', W, G), (-21, 35, -0.6, 5.0, '', G, W), (-33, 42, 0.8, 7.0, 'cabin', B, W), (4, 54, -0.9, 6.8, 'mast', B, W), (43, 37, 1.9, 4.6, '', W, 'ochre'), (23, 57, 0.3, 5.2, '', 'ochre', B), (-47, 53, -0.25, 7.2, 'mast', W, B), (-13, 60, 2.8, 7.8, 'cabin', W, G)):
         dinghy(k, x, z, ry, hull, band, l, l * {'cabin': 0.34, 'stern': 0.4}.get(rig, 0.33), 0.62 + l * 0.07, rig)
