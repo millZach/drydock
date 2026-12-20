@@ -76,6 +76,7 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
     node tools/clip.mjs name --seed 972 --from 1080   # a film of a real practice fight; tools/ghost.mjs finds good ones
     node tools/see.mjs man 24,0,6.2,1.57,-0.1,0,show:ads/0.5/1.9/1.35   # a soldier: pose/turned/metres/camera height
+    node tools/film/film.mjs sheet              # the 20 second highlight film (shots.js): a contact sheet per shot. `film` makes every picture, then sound.mjs and assemble.sh
     node tools/gait.mjs name                    # how soldiers move: a sheet of pictures, --film 1 for a film, --check 1 for numbers
     python art/gait.py                          # client/gait.json again, from the recordings in art/src/mocap
     sh tools/frames.sh                          # the bolt and the reload, frame by frame

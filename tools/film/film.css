@@ -1,0 +1,8 @@
+/* Only what a film needs: the scope, the sights, the hit and how far it was. Larger than in the game, because a film is watched small. */
+.film #menu, .film #feed, .film #mine, .film #life, .film #ammo, .film #net, .film:not(.score) #score, .film.cam :is(#scope, #hud, #hurt) { display: none !important; }
+.film #hurt { opacity: 0 !important; }
+.film #note { top: 30%; font-size: 3.1vh; font-weight: 600; }
+.film #marker { transform: scale(1.5); }
+.film #score { top: 4vh; transform: translateX(-50%) scale(1.5); transform-origin: 50% 0; }
+#title { position: fixed; inset: 0; display: grid; align-content: start; justify-items: center; padding-top: 12vh; color: #fff; text-align: center; opacity: 0; text-shadow: 0 0 3vh rgba(60, 24, 6, .45); background: linear-gradient(rgba(38, 18, 8, .42), transparent 62%); }
+#title b { font-size: 21vh; line-height: 1; font-weight: 600; letter-spacing: -.01em; } #title span { margin-top: 1.5vh; font-size: 4.2vh; }
