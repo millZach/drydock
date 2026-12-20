@@ -82,7 +82,7 @@ def stone(k, outline, y, thick=0.05, mat='flag', paint=0.0, lift=0.004, edge=0.0
         k.piece(v, f + [tuple(3 * n + i for i in range(n))[::-1]], mat, w + [0.0])
 
 
-def paving(k, x0, x1, z0, z1, y, size=0.42, joint=0.011, paint=0.0, mats=('flag', 'flag', 'flag_dark'), stretch=1.0, keep=None):
+def paving(k, x0, x1, z0, z1, y, size=0.42, joint=0.011, paint=0.0, mats=('flag', 'flag', 'stone'), stretch=1.0, keep=None):
     """An irregular stone floor whose top is at y. keep(x, z): leave out the stones for which this is false."""
     for poly in cells(k.rng, x0, x1, z0, z1, size, stretch):
         got = rounded(k.rng, poly, joint)
@@ -91,7 +91,7 @@ def paving(k, x0, x1, z0, z1, y, size=0.42, joint=0.011, paint=0.0, mats=('flag'
             stone(k, got, y, mat=k.rng.choice(mats), paint=paint)
 
 
-def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone', 'flag_dark'), paint=0.03, along='x'):
+def tread(k, x0, x1, z0, z1, y, mats=('flag', 'flag', 'stone'), paint=0.03, along='x'):
     """The stones of one step, two to four across."""
     L = (x1 - x0) if along == 'x' else (z1 - z0); n = max(1, round(L / k.rng.uniform(0.5, 0.75))); at = [0.0]
     for i in range(1, n):
@@ -134,7 +134,7 @@ def tiles(k, o, across, down, w, run, pitch=0.21, show=0.36, hip=False):
                     f.append((e + i, e + i + 1, e + m + i + 1, e + m + i) if cover else (e + i, e + m + i, e + m + i + 1, e + i + 1))
                 if j == rows - 1:
                     f += [((q + 1) * 2 * m + m + i, (q + 1) * 2 * m + m + i + 1, q * 2 * m + m + i + 1, q * 2 * m + m + i)[:: 1 if cover else -1] for q in range(rows_ - 1) for i in range(seg)]
-                k.piece(pts, f, 'tile_old' if r.random() < 0.3 else 'tile', [0.0] * (len(f)))
+                k.piece(pts, f, 'clay' if r.random() < 0.3 else 'tile', [0.0] * (len(f)))
 
 
 def fix(k):

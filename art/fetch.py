@@ -8,7 +8,7 @@ import pathlib
 import urllib.request
 
 SRC = pathlib.Path(__file__).parent / 'src'
-SKIES = {'sky': 'kloofendal_48d_partly_cloudy_puresky', 'hilltown': 'hilly_terrain_01_puresky'}
+SKIES = {'sky': 'kloofendal_48d_partly_cloudy_puresky', 'hilltown': 'industrial_sunset_02_puresky'}
 SETS = {
     # concrete
     'concrete_floor_worn_001': '2k', 'dirty_concrete': '2k', 'concrete_wall_007': '2k', 'concrete_floor_02': '2k',
