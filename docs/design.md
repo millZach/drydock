@@ -24,11 +24,24 @@
 - Practice is a fight, not a shooting range: bots shoot at each other and at you and go where they like. Nobody can
   predict where anyone comes back, in practice or in a match.
 - Subagents run on Opus 5.5 at xhigh only.
+- Online play runs on Zach's Cloudflare account with a limit of $25 a month. The test version is up at an address
+  nobody is told about. Zach deploys the public page, on Vercel or GitHub, and plans to post the game on X.
+- The name must be creative and need not be about snipers. Turned down: Muzzle Jump, Killflash, Hardscope, Long Glass,
+  Two to the Body.
 
 ## Open
 
-- Where the public server runs, and what it costs.
-- The name.
+- The name. Offered second: Dock Holiday, Long Distance Relationship, Meet Me at the Dock, The Gulls Saw Everything,
+  Loud Hello.
+- What somebody on a phone sees. The game needs a mouse or a controller.
+- How many bots practice has and how good they are (five now).
+
+## Measured on Cloudflare (2026-12-19)
+
+- 3,120 people in 40 s, 60 matches at once: nobody refused or dropped, matched in 0.4 s (99 in 100 within 0.8 s), all
+  matches at 60 updates a second, no step skipped, 95 in 100 updates less than 24 ms apart. One computer played everybody,
+  so real distances between players are untested.
+- A new visitor takes 23 MB to the menu and 43 MB with full textures: 2.6 s at 100 Mbit/s, 9.7 s at 25.
 
 ## Not in this slice
 

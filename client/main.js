@@ -20,7 +20,7 @@ let code = null;
 
 function show(name) {
   screen = name;
-  $('menu').hidden = name === null; if (name !== 'home') $('notice').hidden = true;
+  $('menu').hidden = name === null; $('notice').hidden = !$('notice').textContent;
   for (const s of document.querySelectorAll('.panel')) s.hidden = s.id !== `p-${name}`;
   $('keys').hidden = name === 'over' || name === 'settings';
   game.live = name === null;
@@ -45,13 +45,13 @@ function pause() {
 function quit() { net.leave(); foundAt = 0; if (place !== 'lobby') net.lobby.send({ t: 'home' }); place = 'lobby'; }
 function toLobby() { quit(); game.idle(); show('home'); }
 function practice() { game.practice(); play(); }
-function find() { if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find' }); }
+function find() { $('notice').textContent = ''; if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find' }); }
 /** Into a room by private link: yours or a friend's. */
-function visit(code) { net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
+function visit(code) { $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, settings.name); }
 /** The opponent is gone before the match began. */
 function again() { net.leave(); foundAt = 0; find(); hud.banner('Opponent left. Back in the queue.', 3); }
 /** Nothing doing online: say why, and leave the player wherever they can go on playing. */
-function stop(why) { quit(); if (game.mode === 'match' || screen === 'over' || screen === 'friend') { game.idle(); show('home'); } $('notice').textContent = why; $('notice').hidden = false; if (game.mode === 'practice') hud.banner(why, 6); }
+function stop(why) { quit(); if (game.mode === 'match' || screen === 'over' || screen === 'friend') { game.idle(); show('home'); } $('notice').textContent = why; $('notice').hidden = false; hud.note('', 0); if (game.mode === 'practice') hud.banner(why, 6); }
 
 const lobby = {
   open() {

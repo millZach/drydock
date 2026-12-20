@@ -2,7 +2,7 @@
 
 A 1v1 sniper FPS for the browser. Sniping handles like Modern Warfare 2 (fast scope-in, quickscopes,
 bolt rhythm) under Halo 3 rules (one head shot or two body shots, two zoom levels, a hit
-knocks you out of the scope). Three.js client, Node server, one port.
+knocks you out of the scope). Three.js client; the server runs on Cloudflare, or in Node on your own computer.
 "Drydock" is a working title.
 
 Read `docs/design.md` first: what Zach has decided, what is still open, and the quality bar.
@@ -22,7 +22,11 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
 - **The soldier's head is drawn where head shots count.** `client/soldier.js` places the head first, from
   the eye height the server sends, and hangs the body from it. Keep it in step with `shared/hit.js`.
 - **`shared/nav.js` learns where people can walk from the collision itself.** Bots move on it and everyone comes back
-  to life on it (`pickSpawn`). After changing the map, `npm test` checks that all of it is still reachable.
+  to life on it (`pickSpawn`). The answer is saved in `shared/ways.json`, because working it out takes a server too long.
+  After changing the map, run `node tools/nav.mjs`; `npm test` fails if you forget, or if a place cannot be reached.
+- **Every message to a Cloudflare object costs money, and so does every second one is awake.** Nothing may be sent to
+  everybody at once, and the lobby must be able to sleep. `server/budget.js` adds up list prices and closes online play
+  at `MATCH_DOLLARS` a month.
 
 ## Run it
 
@@ -30,7 +34,28 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
     npm run dev        # http://127.0.0.1:5180, client straight from source
     npm run build && npm start
 
-`PORT` and `HOST` change the address. Add `?lag=100&jitter=20` to the page to play with a worse connection.
+`PORT` and `HOST` change the address. `MATCH_DOLLARS=0` shows the game with the month's money spent. Add `?lag=100&jitter=20` to the page to play with a worse connection.
+
+## How online play is put together
+
+The lobby (`server/lobby.js`) only introduces people: it holds one quiet connection per visitor, pairs whoever is
+closest, and names a room. The match is a separate object (`server/room.js`) near the two players, with its own
+connection, and it counts down, plays, offers the rematch and reports what it cost. Both are plain classes without
+sockets or clocks of their own. `server/index.js` runs them in Node; `cloud/worker.js` runs them in Cloudflare
+Durable Objects. `server/pacer.js` keeps 60 steps a second and cuts off anyone who floods.
+
+## Put it online
+
+    npm run build && npx wrangler deploy        # the test version, at an address nobody is told about
+
+The Worker's name in `wrangler.jsonc` is the address. **This is the user-facing server: ask Zach before changing
+its name, its limits, or pointing anything public at it.** A deploy lets running matches finish (15 minutes).
+The spending limits that really stop the bill are set by Zach in the Cloudflare dashboard (Billing, Spend Management); wrangler
+cannot read or set them. The connection limit in `wrangler.jsonc` is loose (60 a minute begins to bite near 190).
+
+Zach puts the page itself on Vercel or GitHub Pages. `npm run build:page` makes that version: 1.2 MB with no models,
+textures or sounds, which it takes from the Cloudflare address in `vite.config.js`. `vercel.json` already asks for it.
+GitHub Pages needs a public repo or a paid GitHub plan.
 
 ## Art
 
@@ -41,6 +66,7 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     bash tools/model.sh rifle_a rifle_b hands soldier   # rebuild models
     node tools/bake.mjs                         # light bounced round the dock; after changing big shapes
     node tools/see.mjs name 24,0,6.2,1.57,0,0   # pictures from the running game: x,y,z,yaw,pitch,ads[,act]
+    node tools/clip.mjs name --seed 972 --from 1080   # a film of a real practice fight; tools/ghost.mjs finds good ones
     node tools/see.mjs man 24,0,6.2,1.57,-0.1,0,show:ads/0.5/1.9/1.35   # a soldier: pose/turned/metres/camera height
     sh tools/frames.sh                          # the bolt and the reload, frame by frame
     sh tools/pair.sh                            # both rifles from the same views, side by side
@@ -48,6 +74,9 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
 `art/arms.py` holds what both rifles share: it maps pixels of a concept picture to rifle space, so a part is
 placed where the picture shows it. The soldier carries a light copy of each rifle, so rebuild `soldier` after
 changing either one.
+
+The build packs the models to a third (`tools/shrink.mjs`, undone by `client/unpack.js`, bit for bit). Textures come in
+two sizes: the half size (`.1k.avif`, written by `art/pack.py`) is on screen first and the full one replaces it.
 
 The soldier is made in three steps. `art/human.py` is the body. `python art/wardrobe.py` (needs numpy, scipy and
 node) cuts shirt and trousers (`suit.py`) and drapes them on the body in the stance of `client/soldier.js`
@@ -70,8 +99,11 @@ every model that has marks. `client/materials.json` names the finishes: `materia
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
     node tools/perf.mjs                         # frame rate; run it alone
+    node tools/first.mjs --mbps 25              # how long a new visitor waits
+    node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone
 
-The tools need a running server and use installed Edge. Screenshots land in `tools/out`: look at them.
+The tools need a running server (`--url` for another one) and use installed Edge. Against Cloudflare, `crowd.mjs` needs
+`CROWD_KEY` from `.dev.vars` (ignored by git, also a Worker secret; never print it), or the connection limit stops it. Screenshots land in `tools/out`: look at them.
 Numbers about feel (sensitivity, kick, sway) cannot be proved by a script. Say so and ask Zach.
 
 ## Merge bar
