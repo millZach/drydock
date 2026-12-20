@@ -45,7 +45,7 @@ export class Match {
     const { spawns } = world.map, at = Math.floor(rnd() * spawns[0].length), flip = rnd() < 0.5 ? 0 : 1;                          // mirror images of each other, so neither has the better start
     this.sides.forEach((s) => this.spawn(s, spawns[s.i ^ flip][at], now, true));
     this.sides.forEach((s) => s.who.send({
-      t: 'start', you: s.i, names: people.map(w => w.name), spawn: s.spawnAt,
+      t: 'start', map: world.map.id, you: s.i, names: people.map(w => w.name), spawn: s.spawnAt,
       now, liveAt: this.liveAt, endAt: this.endAt, kills: MATCH.kills,
     }));
   }

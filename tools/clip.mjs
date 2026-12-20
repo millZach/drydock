@@ -1,6 +1,6 @@
 // Films a few seconds of a practice fight, seen through your eyes, with a bot's brain playing you (tools/ghost.mjs finds good ones).
 // The game is stepped one tick at a time and every second one is a picture, so the film is smooth however slow the pictures are.
-//   node tools/clip.mjs <name> --seed 3 --from 2280 [--take 12] [--size 640x360] [--scale 2] [--fov 90] [--rifle a] [--crf 27] [--stills 4] [--hud 1] [--url http://127.0.0.1:5180]
+//   node tools/clip.mjs <name> --seed 3 --from 2280 [--take 12] [--size 640x360] [--scale 2] [--fov 90] [--rifle a] [--crf 27] [--stills 4] [--hud 1] [--map dock] [--url http://127.0.0.1:5180]
 // --hud 1: with the score, the kills, the health and the rounds, which are too much for a small picture.
 // --stills n: only n pictures spread over the clip, to judge it before filming. Writes tools/out/<name>.mp4 and <name>.jpg (its first frame).
 import { spawn } from 'node:child_process';
@@ -16,7 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(opt.scale ?? 2) });
   page.on('pageerror', (e) => errs.add(e.stack));
   await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify(q)), { quality: 'high', rifle: opt.rifle ?? 'a', fov: Number(opt.fov ?? 90) });
-  await page.goto(opt.url ?? 'http://127.0.0.1:5180'); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
+  await page.goto(`${opt.url ?? 'http://127.0.0.1:5180'}/?map=${opt.map ?? 'dock'}`); await page.waitForFunction(() => window.drydock?.view.ready && drydock.screen === 'home', null, { timeout: 90000 }); await page.evaluate(() => drydock.view.sharp);
   // on an upright screen the scope is as wide as the screen, not as tall
   await page.addStyleTag({ content: `#menu${opt.hud ? '' : ', #score, #feed, #mine, #life, #ammo, #net'} { display: none !important } ${tall ? '#scope { background: radial-gradient(circle at center, transparent 0 45.4vw, rgba(8, 9, 10, .9) 46vw, #08090a 46.6vw) } #scope svg { width: 92vw; height: 92vw } #banner { font-size: 24px }' : ''}` });
   await page.evaluate(`window.ghost = { dice: ${dice}, haunt: ${haunt}, will: ${will} }`);

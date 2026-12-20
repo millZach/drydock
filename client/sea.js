@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { LIGHT_GLSL, U } from './light.js';
 import { maps } from './surface.js';
 
-/** dock is the rectangle the water must stay out of: the dock floor lies below sea level. */
-export function makeSea({ y, dock = [-37.2, 180, -160, 160], far = 1400 }) {
-  const [x0, x1, z0, z1] = dock, pos = [], quad = (ax, bx, az, bz) => pos.push(ax, y, az, ax, y, bz, bx, y, bz, ax, y, az, bx, y, bz, bx, y, az);
+/** y is the water's height, dry the rectangle it must stay out of, [x0, x1, z0, z1]: a dock's floor lies below sea level. */
+export function makeSea({ y, dry: [x0, x1, z0, z1], far = 1400 }) {
+  const pos = [], quad = (ax, bx, az, bz) => pos.push(ax, y, az, ax, y, bz, bx, y, bz, ax, y, az, bx, y, bz, bx, y, az);
   quad(-far, x0, -far, far); quad(x1, far, -far, far); quad(x0, x1, z1, far); quad(x0, x1, -far, z0);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const m = new THREE.ShaderMaterial({
@@ -32,6 +32,6 @@ export function makeSea({ y, dock = [-37.2, 180, -160, 160], far = 1400 }) {
         gl_FragColor = vec4(throughAir(c, cameraPosition, vW), 1.0);
       }`,
   });
-  const o = new THREE.Mesh(g, m); o.layers.set(1); o.matrixAutoUpdate = false; o.frustumCulled = false;
+  const o = new THREE.Mesh(g, m); o.layers.set(1); o.frustumCulled = false;
   return o;
 }

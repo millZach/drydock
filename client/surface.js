@@ -1,30 +1,30 @@
-// The one material every modeled thing in the dock uses. A surface is two scans (paint over rust, worn concrete over
-// dirt) mixed by noise, edge wear and age; which two, and how much, comes from materials.json through a small table.
+// The one material every modeled thing in a map uses. A surface is two scans (paint over rust, worn concrete over
+// dirt) mixed by noise, edge wear and age; which two, and how much, comes from client/maps/<id>.json through a small table.
 import * as THREE from 'three';
-import TABLE from './materials.json';
-import SURF from './surfaces.json';
 import { LIGHT_GLSL, U, lightFragment } from './light.js';
 import { FILES } from './files.js';
 
-const SETS = Object.keys(TABLE.sets);
-export const NAMES = Object.keys(TABLE.materials);
+/** The most materials a map can have. What is held or worn (gear.js) has the numbers after these, in models that are already built: never change it. */
+export const MOST = 28;
 
+/** What the materials read. The map on the screen puts its own in here. */
 export const maps = { colorMap: { value: null }, shapeMap: { value: null }, table: { value: null }, noise3: { value: null }, atlas: { value: null } };
 
-function makeTable() {
-  const rows = NAMES.length + SETS.length, px = new Float32Array(rows * 16), c = new THREE.Color();
-  NAMES.forEach((n, i) => {
-    const m = TABLE.materials[n], base = SETS.indexOf(m.base), under = SETS.indexOf(m.under);
+function makeTable({ sets, materials, means }) {
+  const names = Object.keys(sets), all = Object.values(materials), rows = MOST + names.length, px = new Float32Array(rows * 16), c = new THREE.Color();
+  if (all.length > MOST) throw new Error(`${all.length} materials, and a map can have ${MOST}`);
+  all.forEach((m, i) => {
+    const base = names.indexOf(m.base), under = names.indexOf(m.under);
     c.set(m.tint);
-    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, SURF.sets[m.base].rough, base, under, 1 / TABLE.sets[m.base], 1 / TABLE.sets[m.under]], i * 16);
+    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under]], i * 16);
   });
-  SETS.forEach((s, i) => px.set(SURF.sets[s].mean, (NAMES.length + i) * 16));     // average colour of each scan, below the materials
+  names.forEach((s, i) => px.set(means[s].mean, (MOST + i) * 16));     // average colour of each scan, below the materials
   const t = new THREE.DataTexture(px, 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
   return t;
 }
 
 /** Tiling 3D noise: several octaves in r and, unrelated, in g. Mean 0.5, most values within 0.2 to 0.8. */
-function makeNoise(n = 64) {
+export function loadNoise(n = 64) {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const out = new Uint8Array(n ** 3 * 2);
   for (let c = 0; c < 2; c++) {
@@ -42,55 +42,57 @@ function makeNoise(n = 64) {
     const m = sum.reduce((a, b) => a + b) / sum.length, sd = Math.sqrt(sum.reduce((a, b) => a + (b - m) ** 2, 0) / sum.length);
     for (let i = 0; i < sum.length; i++) out[i * 2 + c] = Math.max(0, Math.min(255, Math.round((0.5 + (sum[i] - m) / sd * 0.16) * 255)));
   }
-  const t = new THREE.Data3DTexture(out, n, n, n);
+  const t = maps.noise3.value = new THREE.Data3DTexture(out, n, n, n);
   t.format = THREE.RGFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
-  return t;
 }
 
-export const loadSteps = SETS.length * 2;
-
-const size = (t) => t.image.width, pause = (ms) => new Promise((go) => setTimeout(go, ms));
+const picture = (blob) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 
 /**
- * Loads the scans into two texture arrays, colour and shape. Everybody starts with the half-size ones, a quarter of the
+ * The scans of one map, as two texture arrays, colour and shape. A map starts with the half-size ones, a quarter of the
  * download. With `full` there is room above them for the real ones, which sharpen() brings while the player is already playing.
+ * `file(path)` gives a file's contents.
  */
-export async function loadSurfaces(renderer, full, onStep = () => {}) {
-  maps.table.value = makeTable();
-  maps.noise3.value = makeNoise();
-  const gl = renderer.getContext(), n = full ? 2048 : 1024, level = full ? 1 : 0;
-  for (const [map, space] of [[maps.colorMap, THREE.SRGBColorSpace], [maps.shapeMap, THREE.NoColorSpace]]) {
-    const t = map.value = new THREE.DataArrayTexture(null, n, n, SETS.length);
-    t.format = THREE.RGBAFormat; t.colorSpace = space; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    t.generateMipmaps = true; t.needsUpdate = true; t.source.dataReady = false;   // allocate now, fill layer by layer
-    renderer.initTexture(t);
-    // the first write to a level makes the driver blank all of it, most of a second for the big one: have that now, while files are on their way
-    if (full) bound(renderer, t, () => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 1); });
+export class Scans {
+  constructor(look, full) { this.sets = Object.keys(look.sets); this.full = full; this.on = null; if (this.sets.length) this.table = makeTable(look); }
+
+  files(end) { return this.sets.flatMap((s) => [`textures/${s}-c${end}`, `textures/${s}-n${end}`]); }
+  layers(end) { return this.files(end).map((f, i) => [f, this.on[i % 2], i >> 1]); }
+
+  async show(renderer, file) {
+    if (!this.sets.length) return;
+    const gl = renderer.getContext(), { full } = this, n = full ? 2048 : 1024, level = full ? 1 : 0;
+    this.on = [THREE.SRGBColorSpace, THREE.NoColorSpace].map((space) => {
+      const t = new THREE.DataArrayTexture(null, n, n, this.sets.length);
+      t.format = THREE.RGBAFormat; t.colorSpace = space; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      t.generateMipmaps = true; t.needsUpdate = true; t.source.dataReady = false;   // allocate now, fill layer by layer
+      renderer.initTexture(t);
+      // the first write to a level makes the driver blank all of it, most of a second for the big one: have that now, while files are on their way
+      if (full) bound(renderer, t, () => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 1); });
+      return t;
+    });
+    maps.table.value = this.table; [maps.colorMap.value, maps.shapeMap.value] = this.on;
+    await Promise.all(this.layers('.1k.avif').map(async ([f, t, layer]) => { const bmp = await picture(await file(f)); put(renderer, t, level, layer, bmp, 0, 1024); bmp.close(); }));
+    for (const t of this.on) bound(renderer, t, () => gl.generateMipmap(gl.TEXTURE_2D_ARRAY));
   }
-  await Promise.all(scans('.1k.avif').map(async ([url, t, layer]) => { const bmp = await picture(url); put(renderer, t, level, layer, bmp, 0, 1024); bmp.close(); onStep(); }));
-  for (const t of [maps.colorMap.value, maps.shapeMap.value]) bound(renderer, t, () => gl.generateMipmap(gl.TEXTURE_2D_ARRAY));
-}
 
-/** The full-size scans, a strip at a time, then switched on all at once. `free` resolves when there is time for a little work. */
-export async function sharpen(renderer, free = () => pause(0)) {
-  const gl = renderer.getContext(), todo = scans('.avif'), STRIP = 256;
-  await Promise.all([0, 1, 2].map(async () => {
-    while (todo.length) {
-      const [url, t, layer] = todo.shift(); await free(); const bmp = await picture(url);
-      for (let y = 0; y < size(t); y += STRIP) { await free(); put(renderer, t, 0, layer, bmp, y, STRIP); }
-      bmp.close();
-    }
-  }));
-  for (const t of [maps.colorMap.value, maps.shapeMap.value]) bound(renderer, t, () => gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 0));
-}
+  /** The full-size scans, a strip at a time, then switched on all at once. `free` resolves when there is time for a little work. */
+  async sharpen(renderer, file, free = () => {}) {
+    const gl = renderer.getContext(), { on } = this, todo = on ? this.layers('.avif') : [], STRIP = 256;
+    await Promise.all([0, 1, 2].map(async () => {
+      while (todo.length) {
+        const [f, t, layer] = todo.shift(); await free(); const bmp = await picture(await file(f));
+        for (let y = 0; y < bmp.height; y += STRIP) { await free(); if (this.on !== on) todo.length = 0; else put(renderer, t, 0, layer, bmp, y, STRIP); }
+        bmp.close();
+      }
+    }));
+    if (this.on !== on) return false;                                  // another map took its place meanwhile
+    for (const t of on ?? []) bound(renderer, t, () => gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 0));
+    return true;
+  }
 
-const scans = (end) => SETS.flatMap((s, layer) => [[`${s}-c${end}`, maps.colorMap.value, layer], [`${s}-n${end}`, maps.shapeMap.value, layer]]);
-
-async function picture(name) {
-  const res = await fetch(`${FILES}textures/${name}`);
-  if (!res.ok) throw new Error(`${name}: ${res.status}`);
-  return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  hide() { for (const t of this.on ?? []) t.dispose(); this.table?.dispose(); this.on = null; }
 }
 
 function bound(renderer, t, work) {
@@ -136,7 +138,7 @@ const SURFACE = /* glsl */`
   uv += fract(float(vKind.z) * vec2(0.618034, 0.754878)) * 7.0; uv.y = -uv.y;
   vec3 ua = vec3(uv * m3.z, m3.x), ub = vec3(uv * m3.w, m3.y);
   vec3 ca = texture(colorMap, ua).rgb, cb = texture(colorMap, ub).rgb, sa = texture(shapeMap, ua).rgb, sb = texture(shapeMap, ub).rgb;
-  vec3 ma = texelFetch(table, ivec2(0, ${NAMES.length} + int(m3.x)), 0).rgb, mb = texelFetch(table, ivec2(0, ${NAMES.length} + int(m3.y)), 0).rgb;
+  vec3 ma = texelFetch(table, ivec2(0, ${MOST} + int(m3.x)), 0).rgb, mb = texelFetch(table, ivec2(0, ${MOST} + int(m3.y)), 0).rgb;
   float la = luminance(ca) / luminance(ma);
   // seen small, a scan's blotches repeat visibly: let them fade into the average
   float lod = 11.0 + log2(max(max(length(dFdx(ua.xy)), length(dFdy(ua.xy))), 1e-6));

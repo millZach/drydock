@@ -1,18 +1,15 @@
-// Everything drawn: the dock, the other player, what shots leave behind, and the rifle in your hands.
+// Everything drawn: the map, the other player, what shots leave behind, and the rifle in your hands.
 import * as THREE from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
 import { GUN } from '../shared/config.js';
 import { Daylight, SUN, U } from './light.js';
 import { Effects } from './fx.js';
 import { Frame } from './frame.js';
 import { loadModel } from './model.js';
-import { loadAtlas, loadSteps, loadSurfaces, maps, sharpen, surfaceMaterial } from './surface.js';
-import { makeSea } from './sea.js';
+import { loadAtlas, loadNoise, maps, surfaceMaterial } from './surface.js';
 import { gearMaterial } from './gear.js';
 import { Rifle } from './rifle.js';
 import { Soldier } from './soldier.js';
 
-const MODELS = ['shell', 'ship', 'crane', 'props', 'yard'];
 /** Textures and shadow size are read once, at load. The rest can change while playing. */
 export const QUALITY = {
   high: { textures: 2048, shadow: 8192, samples: 4, ao: true, scale: 1 },
@@ -32,44 +29,45 @@ export class View {
     this.camera.rotation.order = 'YXZ';
     this.day = new Daylight(r); this.scene.add(this.day.sun);
     this.frame = new Frame(r, this.q);
-    this.avatars = []; this.solid = [];
+    this.avatars = []; this.place = null;          // the map on the screen: place.js
+    this.mat = surfaceMaterial(); this.paint = surfaceMaterial({ decal: true });
     this.rifle = new Rifle(); this.carry = rifle;
     this.ready = false;
     this.resize();
     addEventListener('resize', () => this.resize());
   }
 
-  /** Fetch and prepare everything. onStep gets how much is done, 0 to 1. */
-  async load(onStep = () => {}) {
-    const total = loadSteps + MODELS.length + 7; let done = 0;
-    const step = (v) => { onStep(Math.min(1, ++done / total)); return v; }, r = this.renderer, scene = this.scene;
-    const [models] = await Promise.all([
-      Promise.all(MODELS.map((m) => loadModel(m).then(step))), loadSurfaces(r, this.q.textures === 2048, step),
-      loadAtlas(r).then(step), this.day.sky(scene).then(step), this.day.load('dock').then(step),
-    ]);
-    const mat = surfaceMaterial(), paint = surfaceMaterial({ decal: true });
-    MODELS.forEach((name, i) => {
-      for (const { geometry, decal } of models[i].meshes) {
-        const o = new THREE.Mesh(geometry, decal ? paint : mat); o.matrixAutoUpdate = false;
-        if (decal) o.layers.set(1); else if (name !== 'yard') this.solid.push(geometry);
-        scene.add(o);
-      }
-      if (models[i].sea) scene.add(makeSea(models[i].sea));
-    });
+  get full() { return this.q.textures === 2048; }
+
+  /** Fetch and prepare everything, with the first map. onStep gets how much is done, 0 to 1. */
+  async load(place, onStep = () => {}) {
+    const r = this.renderer, scene = this.scene, kit = [loadAtlas(r), loadModel('soldier').then((m) => { this.soldier = m; }), this.rifle.load(this.carry)]; let done = 0;
+    const bar = setInterval(() => onStep((place.part * 4 + done / kit.length) / 5), 100); for (const p of kit) p.then(() => done++, () => {});
+    try { loadNoise(); await Promise.all([...kit, place.show(this)]); } finally { clearInterval(bar); }
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.day.dome('skyColor(d) + sunColor * 60.0 * smoothstep(0.99996, 0.99999, dot(d, sunDir))'));
     dome.frustumCulled = false; dome.renderOrder = 1; dome.layers.set(1); scene.add(dome);
-    this.fx = new Effects(scene, maps.noise3);
-    [this.soldier] = await Promise.all([loadModel('soldier').then(step), this.rifle.load(this.carry).then(step)]);
-    this.worn = gearMaterial({ contact: true }); this.rifle.light(this.day, scene.environment);
-    this.day.castStatic(scene, new THREE.Box3(new THREE.Vector3(-42, -1, -30), new THREE.Vector3(42, 22, 30)), this.q.shadow);
-    step();
+    this.fx = new Effects(scene, maps.noise3); this.worn = gearMaterial({ contact: true });
+    await this.settle(place);
+  }
+
+  /** Another map, in the place of this one: the graphics card has no room for two. The last one asked for wins. Nothing is drawn in between. */
+  show(place) {
+    this.wanted = place;
+    return (this.turn = (this.turn ?? Promise.resolve()).catch(() => {}).then(async () => {
+      await place.load(); if (this.wanted !== place || this.place === place) return;
+      this.ready = false; this.place?.hide(this); this.place = null; await place.show(this); await this.settle(place);
+    }));
+  }
+
+  /** The last steps of putting a map on the screen. */
+  async settle(place) {
+    const r = this.renderer, scene = this.scene; this.place = place;
+    this.hidePlayers(); this.rifle.light(this.day, scene.environment); this.day.castStatic(scene, place.look, this.q.shadow);
     // build every shader now, not on the first frame that needs it
     this.drawPlayer(0, { x: 0, y: 0, z: 12, yaw: 0, pitch: 0, eye: 1.62, ads: 0 }, 0); this.camera.layers.enable(1);
     await r.compileAsync(scene, this.camera); await r.compileAsync(this.rifle.scene, this.rifle.camera);
     this.warm();
-    step();
-    this.index();
-    this.sharp = this.q.textures === 2048 ? sharpen(r, () => this.idle()).then(() => true, (e) => { console.error(e); return false; }) : Promise.resolve(true);
+    place.index(() => this.idle()); this.sharp = place.sharpen(this, () => this.idle()).catch((e) => { console.error(e); return false; });
   }
 
   /** Draw one of everything behind the loading screen. The driver finishes a shader the first time it draws with it, and that
@@ -85,13 +83,6 @@ export class View {
 
   /** Waits until nobody would notice a short stutter. `busy` is set by main.js. */
   async idle() { do await new Promise((go) => setTimeout(go, 8)); while (this.busy?.()); }
-
-  /** Search trees for the art, built in spare moments, so a bullet hole sits on the surface you see. */
-  index() {
-    const idle = globalThis.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 30)), todo = this.solid.slice();
-    const next = (t) => { do { const g = todo.shift(); if (!g) return; g.boundsTree = new MeshBVH(g, { indirect: true }); } while (t.timeRemaining() > 6); idle(next); };
-    idle(next);
-  }
 
   quality(name) { const q = QUALITY[name] ?? QUALITY.high; this.q = { ...q, textures: this.q.textures, shadow: this.q.shadow }; this.frame.quality(q); this.resize(); }
 
@@ -167,7 +158,7 @@ export class View {
     const p = new THREE.Vector3(...at), nv = new THREE.Vector3(...n), from = p.clone().addScaledVector(nv, 0.3), ray = new THREE.Ray(from, nv.clone().negate());
     // the collision is flat where the art has ribs and ledges: put the hole on what is drawn
     let best = 0.6;
-    for (const g of this.solid) {
+    for (const g of this.place?.solid ?? []) {
       if (!g.boundsTree || g.boundingBox.distanceToPoint(p) > 0.3) continue;
       const h = g.boundsTree.raycastFirst(ray, THREE.FrontSide, 0, best);
       if (h) { best = h.distance; p.copy(h.point); if (h.face.normal.dot(new THREE.Vector3(...n)) > 0.5) nv.copy(h.face.normal); }
@@ -180,7 +171,8 @@ export class View {
   clear() { this.fx?.clear(); }
 
   render(dt, showRifle) {
-    if (!this.ready) return;
+    const on = this.ready && this.place.map === this.world.map; if (on !== this.on) { this.on = on; this.renderer.domElement.classList.toggle('away', !on); }
+    if (!on) return;                                                    // between two maps
     const r = this.renderer, c = this.camera;
     r.info.reset(); U.time.value += dt;
     c.updateMatrixWorld();

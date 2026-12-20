@@ -1,6 +1,6 @@
 // Somebody to play while the camera rolls: one of the practice bots' brains in your body. Used by tools/clip.mjs.
 // The same numbers give the same fight, here and in the browser, so a good one can be looked for without drawing anything:
-//   node tools/ghost.mjs [--from 1] [--fights 300] [--seconds 60] [--take 12]
+//   node tools/ghost.mjs [--from 1] [--fights 300] [--seconds 60] [--take 12] [--map dock]
 import { fileURLToPath } from 'node:url';
 
 /** A random number generator that can be started again from the same place. Runs in the browser too. */
@@ -12,9 +12,9 @@ export function will(g, n) { const y = g.you; if (y.p.dead) return null; if (n %
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   (await import('node:os')).setPriority(10);          // out of the way of whatever else this computer is doing
-  const { World } = await import('../shared/world.js'), { Skirmish } = await import('../shared/bots.js'), { stepPlayer, newPlayer } = await import('../shared/player.js');
+  const { World } = await import('../shared/world.js'), { MAPS } = await import('../shared/maps/index.js'), { Skirmish } = await import('../shared/bots.js'), { stepPlayer, newPlayer } = await import('../shared/player.js');
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); }, FROM = arg('from', 1), FIGHTS = arg('fights', 300), SECONDS = arg('seconds', 60), TAKE = arg('take', 12) * 60;
-  const world = new World(), best = [];
+  const world = new World(MAPS[process.argv.includes('--map') ? process.argv[process.argv.indexOf('--map') + 1] : 'dock']), best = [];
   for (let seed = FROM; seed < FROM + FIGHTS; seed++) {
     const g = new Skirmish(world, { rnd: dice(seed), limit: Infinity }), y = haunt(g), log = []; let targets = g.bots.map((b) => g.seen(b, 0)), mine = [];
     for (let n = 0; n < SECONDS * 60; n++) {

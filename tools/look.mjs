@@ -1,5 +1,5 @@
 // Pictures of a model in the game's own renderer.
-//   node tools/look.mjs container --view 7.5,1.7,4.6,0.4,2.2,0 [--view ...] [--fov 45] [--size 1600x900] [--light dock] [--ground 1] [--out name]
+//   node tools/look.mjs container --view 7.5,1.7,4.6,0.4,2.2,0 [--view ...] [--fov 45] [--size 1600x900] [--map dock] [--light 1] [--ground 1] [--out name]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -16,7 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width: w, height: h } }), errs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.text().slice(0, 1500)); }); page.on('pageerror', (e) => errs.push(e.message));
   const t = Date.now();
-  await page.goto(`${url}look.html?m=${encodeURIComponent(args[0])}&light=${opt.light ?? ''}&ground=${opt.ground ?? ''}&tex=${opt.tex ?? 2048}`);
+  await page.goto(`${url}look.html?m=${encodeURIComponent(args[0])}&map=${opt.map ?? 'dock'}&light=${opt.light ?? ''}&ground=${opt.ground ?? ''}&tex=${opt.tex ?? 2048}`);
   await page.waitForFunction(() => window.ready || window.fail, null, { timeout: 90000 }).catch(() => errs.push('never became ready'));
   console.log(`loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   for (const [i, v] of views.entries()) {

@@ -1,4 +1,4 @@
-// Pictures from inside the running game.   node tools/see.mjs name x,y,z,yaw,pitch[,ads] [...] [--url http://127.0.0.1:5190] [--size 1600x900] [--quality high] [--rifle b]
+// Pictures from inside the running game.   node tools/see.mjs name x,y,z,yaw,pitch[,ads] [...] [--url http://127.0.0.1:5190] [--size 1600x900] [--quality high] [--rifle b] [--map dock]
 import { chromium } from 'playwright';
 const args = process.argv.slice(2), opt = {}, rest = [];
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i]; else rest.push(args[i]);
@@ -8,7 +8,7 @@ try {
   const page = await browser.newPage({ viewport: { width: w, height: h } }), errs = new Set();
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.add(m.text().slice(0, 900)); }); page.on('pageerror', (e) => errs.add(e.stack));
   await page.addInitScript((q) => localStorage.setItem('drydock.settings', JSON.stringify(q)), { quality: opt.quality ?? 'high', rifle: opt.rifle ?? 'a' });
-  const t = Date.now(); await page.goto(opt.url ?? 'http://127.0.0.1:5190');
+  const t = Date.now(); await page.goto(`${opt.url ?? 'http://127.0.0.1:5190'}/${opt.map ? `?map=${opt.map}` : ''}`);
   await page.waitForFunction(() => window.drydock?.view.ready && drydock.view.sharp, null, { timeout: 90000 }).catch(() => errs.add('never became ready')); console.log(`loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   await page.screenshot({ path: `tools/out/${name}-home.png` });
   await page.evaluate(() => { drydock.game.practice(); drydock.game.live = true; drydock.game.bots.still = true; drydock.game.bots.bots.forEach((b) => { b.p.y = b.was.y = -40; }); document.getElementById('menu').hidden = true; });

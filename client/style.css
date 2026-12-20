@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c4ca; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .25s; } #view.away { opacity: 0; transition: none; }
 
 /* ---- scope */
 #scope { position: fixed; inset: 0; opacity: 0; pointer-events: none; display: grid; place-items: center;
@@ -55,6 +55,7 @@ button, input, select { font: inherit; color: inherit; }
 button { display: block; width: 100%; margin-top: 8px; padding: 10px 14px; text-align: left; background: rgba(238, 240, 238, .08); border: 0; border-radius: 3px; cursor: pointer; }
 button:hover { background: rgba(238, 240, 238, .17); } button.main { background: var(--rust); color: #fff; } button.main:hover { background: var(--rust-hi); }
 button:disabled { opacity: .5; cursor: default; }
+button.pick { display: flex; justify-content: space-between; color: var(--dim); } button.pick b { color: var(--ink); font-weight: 400; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .name { display: grid; gap: 4px; color: var(--dim); font-size: 14px; margin-bottom: 14px; }
 .name input { width: 100%; padding: 9px 10px; font-size: 16px; color: var(--ink); background: rgba(0, 0, 0, .35); border: 1px solid var(--line); border-radius: 3px; }

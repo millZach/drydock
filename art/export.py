@@ -25,7 +25,7 @@ from mathutils.bvhtree import BVHTree
 ART = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 MODELS = ART.parent / 'public' / 'models'
-TABLE = json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
+TABLE = json.loads((ART.parent / 'client' / 'maps' / 'dock.json').read_text(encoding='utf-8')) | json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
 NAMES = list(TABLE['materials']) + list(TABLE['gear'])                      # gear: things held or worn, with their own shader
 LIMIT = 65000
 

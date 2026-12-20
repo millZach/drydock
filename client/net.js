@@ -52,9 +52,10 @@ export class Net {
     });
   }
 
-  enter(id, name) {
+  /** who() gives { name, maps, map }: the maps this player has ready and the one they want. */
+  enter(id, who) {
     this.leave(); this.rtt = 0;
-    const line = this.room = new Line(`match/${id}`, { open: () => line.send({ t: 'hello', name }), take: (m) => this.take(m), close: () => { this.leave(); this.on.room.close(); } });
+    const line = this.room = new Line(`match/${id}`, { open: () => line.send({ t: 'hello', ...who() }), take: (m) => this.take(m), close: () => { this.leave(); this.on.room.close(); } });
   }
   leave() { this.room?.hangUp(); this.room = null; this.timing = false; }
 

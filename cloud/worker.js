@@ -2,7 +2,6 @@
 // /match/<room> a match. The lobby is one object for everybody. Every match is an object of its own, started near its
 // two players, and asleep (and free) whenever nobody is playing in it.
 import { DurableObject } from 'cloudflare:workers';
-import { World } from '../shared/world.js';
 import { Lobby } from '../server/lobby.js';
 import { Room, isRoom } from '../server/room.js';
 import { Pacer, Tap, LOBBY_TAP, LONGEST, ROOM_TAP } from '../server/pacer.js';
@@ -10,7 +9,6 @@ import { isSite, place } from '../server/sites.js';
 
 const QUIET = 100000;                     // ms without a ping before somebody is not matched any more
 const MOST = 30000;                       // sockets one object may hold, a little under Cloudflare's own limit
-let dock = null;                          // the map: the same for every match on this machine, and never changed
 
 const no = (status, text) => new Response(text, { status });
 const text = (m) => (typeof m === 'string' ? m : JSON.stringify(m));
@@ -107,8 +105,7 @@ export class RoomObject extends Sockets {
   build(id) {
     const lobby = this.env.LOBBY.getByName('main'), lost = (e) => { console.error('lobby', id, String(e)); return true; };
     this.room = new Room({
-      id, world: (dock ??= new World()),
-      begin: () => lobby.begin(id).catch(lost), end: (used) => this.ctx.waitUntil(lobby.end(id, used).catch(lost)),
+      id, begin: () => lobby.begin(id).catch(lost), end: (used) => this.ctx.waitUntil(lobby.end(id, used).catch(lost)),
     });
     this.pacer = new Pacer({ clock: () => this.clock(), step: (t) => this.room.tick(t), busy: () => this.room.busy() });
     this.room.wake = () => this.pacer.wake(); this.room.behind = () => this.pacer.worst;
