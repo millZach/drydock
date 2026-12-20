@@ -118,7 +118,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
 ## Prove a change
 
     npm test                                    # rules, server, lobby
-    node tools/play.mjs                         # two browsers: lobby, practice, match, private link
+    node tools/play.mjs                         # two browsers: lobby, practice, match, private link, a link pasted into an open tab
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
     node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere

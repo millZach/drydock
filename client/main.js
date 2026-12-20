@@ -17,7 +17,7 @@ const view = new View(canvas, settings.quality, settings.rifle), input = new Inp
 let screen = 'home', backTo = 'home';
 let place = 'lobby';                 // lobby | queue | joining (on the way to an opponent) | room (waiting for a friend) | found | match
 let since = 0, foundAt = 0, foundName = '', rival = '';
-const invite = /^#([a-z0-9]{4,12})$/.exec(location.hash)?.[1] ?? null;
+const linked = () => /^#([a-z0-9]{4,12})$/.exec(location.hash)?.[1] ?? null, unlink = () => history.replaceState(null, '', location.pathname + location.search), invite = linked();
 let code = null;
 let guest = false, alone = false;      // in a room by somebody else's link; and nobody else is in it
 let late = null;                       // both are in it, but one of them is still loading this map
@@ -165,7 +165,7 @@ game.onRound = (by, film) => {
 // ---- buttons
 const click = (id, fn) => $(id).addEventListener('click', () => { sound.start().then(() => sound.play('click', { gain: 0.4 })); fn(); });
 click('find', () => { find(); practice(); });
-click('join', () => { visit(invite, true); history.replaceState(null, '', location.pathname + location.search); $('join').hidden = true; $('find').className = 'main'; practice(); });
+click('join', () => { visit(invite, true); unlink(); $('join').hidden = true; $('find').className = 'main'; practice(); });
 click('friend', () => {
   code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   visit(code);
@@ -185,6 +185,8 @@ click('settings-back', () => { save(); show(backTo); });
 for (const b of document.querySelectorAll('.to-settings')) b.addEventListener('click', () => { backTo = screen; show('settings'); });
 for (const b of document.querySelectorAll('.to-lobby')) b.addEventListener('click', toLobby);
 if (invite) { $('join').hidden = false; $('find').className = ''; }
+// A link opened in this tab changes only the hash. Leave whatever this is and start as a new tab would, unless it leads to where the player is.
+addEventListener('hashchange', () => { const to = linked(); if (to && to === net.at) unlink(); else if (to) { save(); quit(); location.reload(); } });
 
 $('name').value = settings.name;
 $('name').addEventListener('change', () => { settings.name = $('name').value.trim(); save(); net.lobby.send({ t: 'hello', name: settings.name }); });

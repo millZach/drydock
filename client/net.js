@@ -38,7 +38,7 @@ class Line {
 export class Net {
   /** lobby and room: { messageType: handler, open, close } for what each of the two says. */
   constructor(lobby, room) {
-    Object.assign(this, { on: { lobby, room }, room: null, rtt: 0, tries: 0 });
+    Object.assign(this, { on: { lobby, room }, room: null, at: null, rtt: 0, tries: 0 });
     this.resetClock();
     this.connect();
     setInterval(() => { if (this.timing) this.send({ t: 'ping', c: performance.now() }); }, 1000);
@@ -54,10 +54,10 @@ export class Net {
 
   /** who() gives { name, maps, map }: the maps this player has ready and the one they want. */
   enter(id, who) {
-    this.leave(); this.rtt = 0;
+    this.leave(); this.at = id; this.rtt = 0;
     const line = this.room = new Line(`match/${id}`, { open: () => line.send({ t: 'hello', ...who() }), take: (m) => this.take(m), close: () => { this.leave(); this.on.room.close(); } });
   }
-  leave() { this.room?.hangUp(); this.room = null; this.timing = false; }
+  leave() { this.room?.hangUp(); this.room = this.at = null; this.timing = false; }
 
   /** To the opponent's side of things. The lobby has its own: net.lobby.send. */
   send(m) { this.room?.send(m); }
