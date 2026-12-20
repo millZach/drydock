@@ -78,6 +78,7 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     node tools/gait.mjs name                    # how soldiers move: a sheet of pictures, --film 1 for a film, --check 1 for numbers
     python art/gait.py                          # client/gait.json again, from the recordings in art/src/mocap
     sh tools/frames.sh                          # the bolt and the reload, frame by frame
+    python -I tools/sounds.py                   # Hill Town's recordings, from their sources into public/audio
     sh tools/pair.sh                            # both rifles from the same views, side by side
 
 Hill Town is built on its own collision: `art/town.py` reads the solids of `shared/maps/hilltown.js`, `art/lime.py` turns them into one
@@ -108,7 +109,7 @@ and `soldier far` for anyone small on the screen and for every shadow.
 
 `art/marks.py` draws every painted number and sign into one atlas. Changing it moves the others, so rebuild
 every model that has marks. How a map looks (models, finishes, sun, sea, shadow boxes) is `client/maps/<id>.json`, read by
-`client/place.js`; `docs/hilltown.md` lists the parts. `client/materials.json` names the finishes of things held or worn
+`client/place.js`; `docs/hilltown.md` lists the parts. How it sounds is `client/maps/<id>.sounds.json`. `client/materials.json` names the finishes of things held or worn
 (`gear.js`). `client/light.js` draws sun, shade, sky and haze.
 
 Every open map is loaded in the background, but only one at a time is on the graphics card: `Place.show` puts it there and
@@ -125,6 +126,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
     node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server
+    node tools/hear.mjs --map hilltown          # can a step be heard over the sea? do loops jump, do shots clip? leaves recordings in tools/out
     node tools/perf.mjs                         # frame rate; run it alone
     node tools/first.mjs --mbps 25              # how long a new visitor waits
     node tools/crowd.mjs --idle 1000 --matches 20   # a crowd of made-up players; run it alone

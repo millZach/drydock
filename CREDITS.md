@@ -1,7 +1,7 @@
 # Credits
 
-Every sound in `public/audio` is a recording released under CC0 1.0 (public domain), taken in processed
-form from Zach's doom-town-zombies. Nothing is synthesised or taken from another game.
+Every sound in `public/audio` is a recording released under CC0 1.0 (public domain). Nothing is synthesised or taken from
+another game. The dock's came in processed form from Zach's doom-town-zombies:
 
 | Sounds | Source |
 |---|---|
@@ -13,6 +13,21 @@ form from Zach's doom-town-zombies. Nothing is synthesised or taken from another
 | Footsteps | [Kenney](https://kenney.nl) Impact Sounds, and [Different steps](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud), TinyWorlds |
 | Landings, impacts, hits | Kenney Impact Sounds |
 | Scope, hit markers, menus, opponent found | Kenney RPG Audio, Interface Sounds, Digital Audio |
+
+Hill Town's are cut, filtered and layered by `tools/sounds.py`, which also downloads them. Those with a number are from
+[FSD50K](https://zenodo.org/records/4060432) (Fonseca, Favory, Pons, Font and Serra), whose own list of licences says CC0 for
+each; the number is the recording's on freesound.org.
+
+| Sounds | Source |
+|---|---|
+| Steps and landings on stone, on wood, and steps on earth | paving_18c_trekkingboots_run (273117), wood_17c_boots_run (273399), soil_18c_trekkingboots_run (278931), sturmankin |
+| Bullets into stone and plaster | [Kenney](https://kenney.nl) Impact Sounds, and stonecrushing (164747), rucisko |
+| Bullets into roof tiles | Clank from two clay pots (353793), Ironlink15, and Kenney Impact Sounds |
+| Sea at the quay | Water Waves (364694), alegemaate, and Harbor Ambience 2 (254130), cliftonmcarlson |
+| Wind | WIND CROSSING REEDS - 2 (411846), SamuelGremaud |
+| Swifts | swifts.wav (395629), BeeProductive |
+| Gull | Gull.wav (73497), nigelcoop |
+| Bell, in a hill town in Tuscany | sorana bells_uno_casa.wav (57070), dADDoiT |
 
 The scanned surfaces and the skies of both maps are from [Poly Haven](https://polyhaven.com), all CC0. `art/fetch.py`
 lists them by name and downloads them again. Hill Town stands under `industrial_sunset_02_puresky`.
