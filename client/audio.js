@@ -31,7 +31,7 @@ export class Sound {
     this.out = this.ctx.createGain();
     const limit = this.ctx.createDynamicsCompressor();
     limit.threshold.value = -8; limit.ratio.value = 8; limit.attack.value = 0.002;
-    this.out.connect(limit).connect(this.ctx.destination);
+    this.out.connect(limit).connect(this.ctx.destination); this.move();
     this.settle();
     await this.bring([...new Set(Object.values(SETS).flat())], (path) => fetch(`${FILES}${path}`));
   }
@@ -42,10 +42,17 @@ export class Sound {
     }));
   }
 
+  /** Whatever sounds somewhere in the world goes through `here`. The next map has its own, and the last one, a bell still ringing in it, is silent in a moment. */
+  move() {
+    const { ctx, here } = this; if (!ctx) return;
+    if (here) { here.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => here.disconnect(), 400); for (const b of this.bed) b.src?.stop(ctx.currentTime + 0.4); }
+    this.here = ctx.createGain(); this.here.connect(this.out);
+  }
+
   /** Onto a map. file(path) hands over a recording the map has loaded. */
   enter(sounds, file) {
     if (sounds === this.sounds) return;
-    for (const b of this.bed) b.src?.stop();
+    this.move();
     this.sounds = sounds; this.file = file; this.bed = []; this.ground = {};
     for (const g of Object.values(sounds?.ground ?? {})) for (const m of g.mats) this.ground[m] = g;
     return this.settle();
@@ -55,7 +62,7 @@ export class Sound {
   async settle() {
     const { ctx, sounds } = this; if (!ctx || !sounds) return;
     await this.bring(recordings(sounds), this.file); if (this.sounds !== sounds || this.bed.length) return;
-    this.air = ctx.createGain(); this.air.gain.value = 0; this.air.connect(this.out); this.heard = 0;
+    this.air = ctx.createGain(); this.air.gain.value = 0; this.air.connect(this.here); this.heard = 0;
     this.bed = sounds.bed.filter((b) => !b.loop || this.buffers.has(b.loop)).map((b) => {
       if (!b.loop) return { ...b, next: ctx.currentTime + b.every[0] * Math.random() };
       const src = ctx.createBufferSource(), g = ctx.createGain(), p = b.along ? this.place([0, b.y, 0], b.near) : null;
@@ -94,7 +101,7 @@ export class Sound {
   }
 
   /** set: one of SETS, or recordings a map brings along. to: where it has got to when it ends. */
-  play(set, { at = null, to = null, gain = 1, rate = 1, delay = 0, near = 4, into = this.out } = {}) {
+  play(set, { at = null, to = null, gain = 1, rate = 1, delay = 0, near = 4, into = at ? this.here : this.out } = {}) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const names = SETS[set] ?? set, buf = this.buffers.get(names[Math.floor(Math.random() * names.length)]);
     if (!buf) return;
