@@ -1,10 +1,11 @@
 // Practice: a free-for-all between you and some bots. A bot is a player like any other: the same legs, rifle and hit test
 // (player.js, hit.js), and all it can do is press the buttons and turn its head. What it knows is what it has seen, with
 // the time it takes to notice, or heard. Its shots go where it is looking, so it misses the way people miss.
-import { BTN, DT, GUN, LIFE, MOVE, PRACTICE } from './config.js';
+import { BTN, DT, FINALE, GUN, LIFE, MOVE, PRACTICE } from './config.js';
 import { aimDir, canFire, newPlayer, stepPlayer } from './player.js';
 import { trace } from './hit.js';
 import { JUMP, pickSpawn } from './nav.js';
+import { Tape } from './tape.js';
 
 export const NAMES = ['Magpie', 'Osprey', 'Tinker', 'Vesper', 'Halyard', 'Bosun', 'Cinder', 'Marlin'];
 const TAU = Math.PI * 2, turn = (a) => a - TAU * Math.round(a / TAU), clamp = (v, m) => Math.max(-m, Math.min(m, v)), mix = (a, b, k) => a + (b - a) * k;
@@ -12,11 +13,11 @@ const yawTo = (a, b) => Math.atan2(a.x - b.x, a.z - b.z), flat = (a, b) => Math.
 
 export class Skirmish {
   constructor(world, { count = 5, rnd = Math.random, limit = PRACTICE.kills } = {}) {
-    Object.assign(this, { world, nav: world.nav, rnd, limit, t: 0, seq: 0, still: false, last: [], winner: null });
+    Object.assign(this, { world, nav: world.nav, rnd, limit, t: 0, seq: 0, still: false, last: [], winner: null, ended: false });
     this.you = { you: true, name: 'You', p: null, yaw: 0, pitch: 0, kills: 0, deaths: 0, heads: 0, assists: 0, hurtBy: new Set(), backAt: 0 };
     const names = NAMES.slice().sort(() => rnd() - 0.5);
     this.bots = Array.from({ length: count }, (_, i) => ({ name: names[i % names.length], i, kills: 0, deaths: 0, heads: 0, assists: 0, hurtBy: new Set(), backAt: 0, skill: 0.35 + 0.5 * ((i + rnd()) / count), p: null }));
-    this.all = [this.you, ...this.bots];
+    this.all = [this.you, ...this.bots]; this.tape = new Tape(this.all.length);
     this.you.p = newPlayer(this.place(this.you));
     for (const b of this.bots) this.birth(b);
   }
@@ -29,7 +30,7 @@ export class Skirmish {
   place(f) {
     const at = pickSpawn(this.nav, this.living(f).map((e) => e.p), { last: this.last, rnd: this.rnd, near: 14 });
     this.last.push(at); if (this.last.length > this.all.length + 2) this.last.shift();
-    f.yaw = at.yaw; f.pitch = 0; return (f.at = at);
+    this.tape.born(this.all.indexOf(f)); f.yaw = at.yaw; f.pitch = 0; return (f.at = at);
   }
 
   birth(b) {
@@ -37,10 +38,19 @@ export class Skirmish {
     Object.assign(b, { known: new Map(), foe: null, path: null, step: 0, goal: null, hold: 0, look: b.yaw, lookAt: 0, scan: b.yaw, off: { y: 0, p: 0 }, want: { y: 0, p: 0 }, shakeAt: 0, side: 0, sideAt: 0, low: 0, fireAt: 0, heard: null, stuck: 0, spot: { x: b.p.x, z: b.p.z }, slideAt: this.t + this.between(2, 6), dash: 0, hop: 0, quirk: this.rnd() * 1000 });
   }
 
-  /** One tick for everybody but you. Returns what happened, in order: { shot }, { kill }, { spawn }, and { over } once, when somebody has enough kills. */
+  /** One tick for everybody but you. Returns what happened, in order: { shot }, { kill }, { spawn }, and { over, film } once, a moment after somebody has enough kills. */
   step() {
     const out = []; this.out = out; this.t += DT;
-    if (this.still || this.winner) return out;
+    if (this.ended) return out;
+    if (!this.still) this.move(out);
+    this.record();
+    if (this.winner && this.t >= this.endAt) { this.ended = true; out.push({ over: this.winner, film: this.tape.cut() }); }
+    return out;
+  }
+
+  record() { this.all.forEach((f, i) => { this.tape.did(i, f.p, f.yaw, f.pitch); this.tape.was(i, this.t * 1000, f.p, f.yaw, f.pitch); }); }
+
+  move(out) {
     for (const b of this.bots) {
       if (b.p.dead) { if (this.t >= b.backAt) { this.birth(b); out.push({ spawn: b }); } else { b.was = { ...b.p }; stepPlayer(b.p, { s: 0, b: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch }, this.world); } continue; }
       if ((Math.round(this.t / DT) + b.i) % 6 === 0) this.notice(b);
@@ -49,17 +59,16 @@ export class Skirmish {
       if (b.p.y < -5) b.p.dead = 1;                                     // never happens, but a bot must not be lost for good
     }
     if (this.you.p.dead && this.t >= this.you.backAt) { this.you.p = newPlayer(this.place(this.you)); out.push({ spawn: this.you }); }
-    return out;
   }
 
-  /** Anyone's bullet, yours too. drawn: where your screen had the bots when you clicked. */
-  shoot(by, shot, drawn) {
-    const r = trace(this.world, shot.o, shot.d, this.living(by).map((f) => { const { x, y, z, eye } = drawn?.[f.i] ?? f.p; return { x, y, z, eye, of: f }; })), hit = r.target?.of ?? null;
+  /** Anyone's bullet, yours too. drawn: where your screen had the bots when you clicked, `late` seconds ago. */
+  shoot(by, shot, drawn, late = 0) {
+    const r = trace(this.world, shot.o, shot.d, this.living(by).map((f) => { const { x, y, z, eye } = drawn?.[f.i] ?? f.p; return { x, y, z, eye, of: f }; })), hit = this.winner ? null : r.target?.of ?? null;
     this.out.push({ shot: { by, o: shot.o, end: r.end, n: r.n, hit, head: r.head } });
     for (const b of this.bots) {                                        // a rifle in a dock is heard by everyone, and points at whoever fired it
       if (b === by || b.p.dead) continue; const d = flat(b.p, by.p); if (b === hit || this.rnd() < 1.1 - d / 60) b.heard = { x: by.p.x + this.between(-2, 2), y: by.p.y, z: by.p.z + this.between(-2, 2), at: this.t + this.between(0.15, 0.5), hurt: b === hit };
     }
-    if (!hit || this.winner) return;
+    if (!hit) return;
     const p = hit.p; if (p.hp >= LIFE.hp) hit.hurtBy.clear(); hit.hurtBy.add(by);      // healed up: whoever did that has no part in what comes next
     p.hp = r.head ? 0 : p.hp - GUN.bodyDamage; p.calm = 0; p.ads = 0; p.flinch = GUN.flinch; if (!hit.you) { hit.off.y += this.between(-0.05, 0.05); hit.off.p += 0.03; }
     if (p.hp > 0) return;
@@ -67,7 +76,10 @@ export class Skirmish {
     hit.backAt = this.t + LIFE.respawn + (hit.you ? 0 : this.between(0, 1.5));
     const assists = [...hit.hurtBy].filter((f) => f !== by); for (const f of assists) f.assists++; hit.hurtBy.clear();
     this.out.push({ kill: { by, who: hit, head: r.head, dist: Math.round(r.dist), assists } });
-    if (by.kills >= this.limit) { this.winner = by; this.out.push({ over: by }); }
+    if (by.kills >= this.limit) {
+      this.winner = by; this.endAt = this.t + FINALE.hold; this.record();
+      this.tape.kill({ by: this.all.indexOf(by), who: this.all.indexOf(hit), at: this.t * 1000, seen: (this.t - late) * 1000, o: shot.o, d: shot.d, end: r.end, head: r.head, dist: Math.round(r.dist) });
+    }
   }
 
   // ---- what a bot knows

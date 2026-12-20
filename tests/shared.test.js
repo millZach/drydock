@@ -8,7 +8,7 @@ import { Nav, pickSpawn } from '../shared/nav.js';
 import { Skirmish } from '../shared/bots.js';
 import { newPlayer, stepPlayer, spreadOf, aimDir } from '../shared/player.js';
 import { trace } from '../shared/hit.js';
-import { BTN, DT, GUN, MOVE, TICK } from '../shared/config.js';
+import { BTN, DT, FINALE, GUN, MOVE, TICK } from '../shared/config.js';
 
 const world = new World(dock), SPAWNS = dock.spawns, WORLDS = Object.values(MAPS).map((m) => (m === dock ? world : new World(m)));
 let seq = 0;
@@ -113,8 +113,10 @@ test('practice: kills, deaths, headshots and assists are counted, and it ends at
   const out = hit(y, x, false); assert.deepEqual(out.find((e) => e.kill).kill.assists, [you]); assert.deepEqual(tally(you), [0, 0, 0, 1], 'you wounded, somebody else finished'); assert.deepEqual(tally(y), [1, 0, 0, 0]); assert.deepEqual(tally(x), [0, 1, 0, 0]);
   again(x); hit(you, x, false); x.p.hp = 100; hit(z, x, true); assert.deepEqual(tally(you), [0, 0, 0, 1], 'healed since: no assist'); assert.deepEqual(tally(z), [1, 0, 1, 0], 'a headshot');
   again(x); hit(you, x, false); hit(you, x, false); assert.deepEqual(tally(you), [1, 0, 0, 1], 'your own two shots are a kill, not an assist'); assert.equal(g.winner, null);
-  again(x); const end = hit(you, x, true); assert.equal(end.at(-1).over, you); assert.equal(g.winner, you); assert.equal(g.ranking()[0], you);
-  again(x); hit(z, x, true); assert.deepEqual(tally(z), [1, 0, 1, 0], 'nothing counts after the end'); g.still = false; assert.deepEqual(g.step(), []);
+  again(x); hit(you, x, true); assert.equal(g.winner, you); assert.equal(g.ranking()[0], you);
+  again(x); hit(z, x, true); assert.deepEqual(tally(z), [1, 0, 1, 0], 'nothing counts after the end');
+  const ends = []; let ticks = 0; while (!ends.length && ticks < 200) { ticks++; ends.push(...g.step().filter((e) => e.over)); }
+  assert.ok(Math.abs(ticks * DT - FINALE.hold) < 0.05, `the body has ${(ticks * DT).toFixed(2)} s to fall`); assert.equal(ends[0].over, you); assert.equal(g.all[ends[0].film.who], x); g.still = false; assert.deepEqual(g.step(), []);
 });
 
 test('speeds and jump height', () => {

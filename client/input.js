@@ -127,6 +127,9 @@ export class Input {
     };
   }
 
+  /** Any key, click or button that went down just now. */
+  fresh() { return this.pressed.size > 0 || !!this.click || this.padHit.some(Boolean); }
+
   rumble(strong, ms) {
     if (this.device !== 'pad') return;
     this.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch?.(() => {});

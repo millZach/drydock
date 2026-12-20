@@ -116,6 +116,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
     node tools/match.mjs --lag 100 --jitter 20  # a full match and rematch; do shots land as drawn?
     node tools/visitors.mjs                     # a phone, no 3D, no graphics card, an old link: each is told why
     node tools/bots.mjs                         # practice: bots roam, fight each other and you, come back anywhere
+    node tools/finale.mjs name --by bot        # the final kill cam in practice, as pictures (--film 1: as a film); match.mjs checks it in a match
     node tools/pad.mjs                          # controller, simulated
     node tools/swap.mjs                         # changing rifles in Settings during practice
     node tools/maps.mjs                         # two people with different maps ready meet on one both have; starts its own server

@@ -14,7 +14,7 @@ export function scores(el, rows) {
 
 export class Hud {
   constructor() {
-    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net', 'my-k', 'my-d', 'my-h', 'my-a', 'board', 'board-title', 'board-rows'].map(k => [k, $(k)]));
+    this.el = Object.fromEntries(['hud', 'scope', 'scope-info', 'hurt', 'cross', 'marker', 'me', 'pts', 'them', 'clock', 'banner', 'note', 'feed', 'hp', 'breath', 'ammo', 'net', 'my-k', 'my-d', 'my-h', 'my-a', 'board', 'board-title', 'board-rows', 'film', 'film-who'].map(k => [k, $(k)]));
     this.was = {};
     this.mark = 0; this.noteT = 0; this.bannerT = 0;
   }
@@ -32,9 +32,22 @@ export class Hud {
     setTimeout(() => d.remove(), 5000);
   }
 
+  /** The final kill cam is on: whose kill it is, or null when it is over. */
+  film(who) { this.el.hud.classList.toggle('filming', who !== null); this.el.film.hidden = who === null; if (who) this.text('film-who', who); }
+  reel(dt, p, range) { this.el.hurt.style.opacity = 0; this.fade(dt); this.sights(p, range); }
+
+  fade(dt) { this.mark = Math.max(0, this.mark - dt * 3.2); this.el.marker.style.opacity = Math.min(1, this.mark * 1.6); }
+
+  sights(p, range) {
+    const e = this.el, on = Math.max(0, Math.min(1, (p.ads - 0.6) / 0.25));
+    e.scope.style.opacity = on;
+    e.scope.style.transform = on > 0 && on < 1 ? `scale(${1.25 - on * 0.25})` : '';
+    this.text('scope-info', on > 0 ? `${GUN.zoom[p.zoom]}x  ${range ? Math.round(range) + ' m' : ''}` : '');
+    e.cross.style.opacity = p.dead || p.ads > 0.2 ? 0 : 0.9;
+  }
+
   frame(dt, s) {
-    const e = this.el;
-    this.mark = Math.max(0, this.mark - dt * 3.2); e.marker.style.opacity = Math.min(1, this.mark * 1.6);
+    const e = this.el; this.fade(dt);
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.text('banner', '');
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.text('note', '');
     this.text('me', s.me); this.text('pts', s.pts); this.text('them', s.them);
@@ -44,11 +57,7 @@ export class Hud {
     if (s.table) { const now = JSON.stringify(s.table); this.text('board-title', s.sub); if (this.shown !== now) { this.shown = now; scores(e['board-rows'], s.table); } }
     this.text('net', s.net);
 
-    const p = s.p, on = Math.max(0, Math.min(1, (p.ads - 0.6) / 0.25));
-    e.scope.style.opacity = on;
-    e.scope.style.transform = on > 0 && on < 1 ? `scale(${1.25 - on * 0.25})` : '';
-    this.text('scope-info', on > 0 ? `${GUN.zoom[p.zoom]}x  ${s.range ? Math.round(s.range) + ' m' : ''}` : '');
-    e.cross.style.opacity = p.dead || p.ads > 0.2 ? 0 : 0.9;
+    const p = s.p; this.sights(p, s.range);
     e.hurt.style.opacity = Math.max(s.hurt, p.dead ? 0.6 : (1 - p.hp / LIFE.hp) * 0.7);
     e.hp.style.width = `${p.hp / LIFE.hp * 100}%`; e.hp.className = p.hp <= GUN.bodyDamage ? 'low' : '';
     e.breath.style.width = `${s.breath * 100}%`; e.breath.parentElement.style.opacity = p.ads > 0.5 ? 1 : 0;
