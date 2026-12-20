@@ -16,7 +16,7 @@ function makeTable({ sets, materials, means }) {
   all.forEach((m, i) => {
     const base = names.indexOf(m.base), under = names.indexOf(m.under);
     c.set(m.tint);
-    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under], m.thin ?? 0, m.glow ?? 0], i * W);
+    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under], m.thin ?? 0, m.glow ?? 0, m.roam ?? 0], i * W);
   });
   names.forEach((s, i) => px.set(means[s].mean, (MOST + i) * W));     // average colour of each scan, below the materials
   const t = new THREE.DataTexture(px, W / 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
@@ -146,10 +146,16 @@ const SURFACE = /* glsl */`
   la = mix(la, 1.0, smoothstep(4.0, 6.2, lod)); ca = mix(ca, ma, smoothstep(4.5, 7.0, lod) * 0.8);
 
   // noise lives in the thing's own space, so it stays put when the thing moves
-  vec2 nBig = texture(noise3, vLocal / 9.0).rg, nMid = texture(noise3, vLocal / 2.3 + 0.37).rg, nFine = texture(noise3, vLocal / 0.55 + 0.71).rg;
+  vec3 here = vLocal, fall = vLocal;
+  if (m4.z > 0.0) {                                              // long plain walls: cut the noise at a slant, or it comes back every 2.3 m
+    vec3 own3 = fract(float(vKind.z) * vec3(0.618034, 0.754878, 0.569840)) * 9.0;
+    here = mat3(0.73118, -0.58156, -0.3566, 0.4141, 0.79378, -0.44547, 0.54213, 0.17804, 0.82122) * vLocal + own3;
+    fall = vec3(dot(vLocal.xz, vec2(0.829, 0.559)), vLocal.y, dot(vLocal.xz, vec2(-0.559, 0.829))) + own3;
+  }
+  vec2 nBig = texture(noise3, here / 9.0).rg, nMid = texture(noise3, here / 2.3 + 0.37).rg, nFine = texture(noise3, here / 0.55 + 0.71).rg;
   float n = nBig.r * 0.35 + nMid.g * 0.45 + nFine.r * 0.35 - 0.075;
   float side = 1.0 - abs(own.y), grime = vAge.y, wear = vAge.x;
-  float run = texture(noise3, vec3(vLocal.x, vLocal.y * 0.055, vLocal.z) / 1.5).g * 0.65 + texture(noise3, vec3(vLocal.x, vLocal.y * 0.04, vLocal.z) / 0.42 + 0.2).r * 0.35;
+  float run = texture(noise3, vec3(fall.x, fall.y * 0.055, fall.z) / 1.5).g * 0.65 + texture(noise3, vec3(fall.x, fall.y * 0.04, fall.z) / 0.42 + 0.2).r * 0.35;
   float age = m1.x * (0.3 + 1.15 * grime) + wear * m1.y * (0.35 + 0.9 * nMid.r) + side * m1.z * (run - 0.46) * 1.5;
   float edge = n + age + (la - 1.0) * 0.1 - 0.94;
   float gone = clamp(edge * 14.0, 0.0, 1.0);                    // top layer worn through

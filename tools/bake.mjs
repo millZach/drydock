@@ -3,6 +3,7 @@
 // The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. Two choices of taste, 0 to 1,
 // for white walls under a coloured sun: baked.even, how far red, green and blue must agree about where the light comes from, and
 // baked.grey, how much of its own colour a thing keeps from the light it passes on (else a roof of tiles turns the wall next to it pink).
+// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them. Zero for none.
 // Rays leave every grid point once; what they hit is kept, then light is passed round four times.
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 const MAP = process.argv[2]?.startsWith('--') === false ? process.argv[2] : 'dock', json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const TABLE = json(`client/maps/${MAP}.json`), SETS = json(`client/maps/${MAP}.surfaces.json`).sets;
 const L = TABLE.light, SUN = new THREE.Vector3(...L.sun).normalize(), POWER = L.color.map((c) => c * L.power);
-const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
+const { min: MIN, span: SPAN, even: EVEN = 0, grey: GREY = 0, lamps: LAMPS = 0 } = TABLE.baked, THIN = Object.values(TABLE.materials).map((m) => m.thin > 0);      // thin: leaves and cloth, drawn from both sides
 
 const shared = (A, n) => new A(new SharedArrayBuffer(n * A.BYTES_PER_ELEMENT));
 
@@ -43,6 +44,23 @@ function albedos() {
   });
 }
 
+/** Everything that glows, as points: where, which way if it faces one, how bright in red, green and blue. */
+function glowing([pos, mat]) {
+  const all = Object.values(TABLE.materials), c = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), out = [];
+  for (let i = 0; i < mat.length; i++) {
+    const m = all[mat[i]]; if (!(m.glow > 0)) continue;
+    const o = i * 9, at = [0, 1, 2].map((k) => (pos[o + k] + pos[o + 3 + k] + pos[o + 6 + k]) / 3);
+    a.set(pos[o + 3] - pos[o], pos[o + 4] - pos[o + 1], pos[o + 5] - pos[o + 2]); b.set(pos[o + 6] - pos[o], pos[o + 7] - pos[o + 1], pos[o + 8] - pos[o + 2]); n.crossVectors(a, b).multiplyScalar(0.5);
+    let l = out.find((q) => q.mat === mat[i] && Math.hypot(...at.map((v, k) => v - q.at[k] / q.area)) < 0.7);
+    if (!l) out.push(l = { mat: mat[i], at: [0, 0, 0], n: [0, 0, 0], area: 1e-9 });
+    const s = n.length(); l.area += s; at.forEach((v, k) => { l.at[k] += v * s; }); l.n[0] += n.x; l.n[1] += n.y; l.n[2] += n.z;
+  }
+  return out.map((l) => {
+    const m = all[l.mat], flat = Math.min(1, Math.hypot(...l.n) / l.area), size = Math.min(0.06, l.area / 4) * m.glow * LAMPS; c.set(m.tint);
+    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => v * size) };
+  });
+}
+
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
 
 if (isMainThread) {
@@ -56,8 +74,9 @@ if (isMainThread) {
   g.setIndex(new THREE.BufferAttribute(index, 1));
   const bvh = new MeshBVH(g, { useSharedArrayBuffer: true, maxLeafSize: 8 });
   console.log(`${mat.length} triangles, ${res.join(' x ')} points, ${rays} rays each, ${threads} threads; tree after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const lamps = LAMPS ? glowing([pos, mat]) : []; if (LAMPS) console.log(`${lamps.length} lamps and lit windows`);
   const data = {
-    rays, step, res, position, index, kind, tree: MeshBVH.serialize(bvh, { cloneBuffers: false }),
+    rays, lamps, shine: shared(Float32Array, lamps.length ? count * 16 : 0), step, res, position, index, kind, tree: MeshBVH.serialize(bvh, { cloneBuffers: false }),
     tri: shared(Int32Array, count * rays), dist: shared(Float32Array, count * rays), bad: shared(Uint8Array, count),
     grid: [shared(Float32Array, count * 16), shared(Float32Array, count * 16)],
   };
@@ -74,7 +93,7 @@ if (isMainThread) {
   write(data.grid[0], res, step);
   console.log(`${data.bad.reduce((a, b) => a + b, 0)} points were inside something; finished in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 } else {
-  const { rays, step, res, position, index, kind, tree, tri, dist, bad, grid } = workerData;
+  const { rays, step, res, position, index, kind, tree, tri, dist, bad, grid, lamps, shine } = workerData;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
   const bvh = MeshBVH.deserialize(tree, g, { setIndex: false }), alb = albedos(), sky = json(`art/build/${MAP}.sky.json`);
   const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
@@ -125,6 +144,12 @@ if (isMainThread) {
           tri[o] = h.faceIndex; dist[o] = lit ? h.distance : -h.distance;
         }
         bad[p] = back > rays * 0.2 ? 1 : 0;
+        for (const l of bad[p] ? [] : lamps) {
+          const d = ray.direction.set(l.at[0] - x, l.at[1] - y, l.at[2] - z), r = d.length(); if (r > 12) continue;
+          d.divideScalar(Math.max(r, 1e-6)); const face = l.way ? Math.max(0, -(d.x * l.way[0] + d.y * l.way[1] + d.z * l.way[2])) : 1; if (face <= 0) continue;
+          ray.origin.set(x, y, z); const h = bvh.raycastFirst(ray, THREE.DoubleSide, 0.002, r - 0.22); if (r > 0.22 && h) continue;          // its own glass and bars do not count
+          for (let k = 0; k < 3; k++) { const v = l.power[k] * face / (Math.max(r, 0.5) ** 2 * 4 * Math.PI), q = p * 16 + k * 4; shine[q] += v * d.x; shine[q + 1] += v * d.y; shine[q + 2] += v * d.z; shine[q + 3] += v; }
+        }
       } else {
         const G = grid[from], out = grid[to], o = p * 16;
         for (let k = 0; k < 16; k++) out[o + k] = 0;
@@ -140,7 +165,7 @@ if (isMainThread) {
           }
           for (let k = 0; k < 4; k++) { const v = k < 3 ? col[k] : open && d.y > 0 ? 1 : 0, q = o + k * 4; out[q] += v * d.x; out[q + 1] += v * d.y; out[q + 2] += v * d.z; out[q + 3] += v; }
         }
-        for (let k = 0; k < 16; k++) out[o + k] /= rays;
+        for (let k = 0; k < 16; k++) out[o + k] = out[o + k] / rays + (lamps.length ? shine[o + k] : 0);
       }
     }
     parentPort.postMessage(0);

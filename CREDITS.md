@@ -15,7 +15,7 @@ form from Zach's doom-town-zombies. Nothing is synthesised or taken from another
 | Scope, hit markers, menus, opponent found | Kenney RPG Audio, Interface Sounds, Digital Audio |
 
 The scanned surfaces and the skies of both maps are from [Poly Haven](https://polyhaven.com), all CC0. `art/fetch.py`
-lists them by name and downloads them again. Hill Town stands under `hilly_terrain_01_puresky`.
+lists them by name and downloads them again. Hill Town stands under `industrial_sunset_02_puresky`.
 
 The body inside the soldier's clothes, and the part of the face you can see, start from the base mesh of
 [MakeHuman](https://static.makehumancommunity.org) (from the mpfb2 repository, assets under CC0). The clothes are
