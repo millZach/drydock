@@ -8,7 +8,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { World } from '../shared/world.js';
 import { Lobby } from './lobby.js';
 import { Room, isRoom } from './room.js';
 import { Pacer, Tap, LOBBY_TAP, LONGEST, ROOM_TAP } from './pacer.js';
@@ -36,14 +35,14 @@ if (process.argv.includes('--dev')) {
   vite = await createServer({ root, server: { middlewareMode: true, hmr: { server }, allowedHosts: ['.ts.net'] } });
 }
 
-const world = new World(), clock = () => performance.now(), rooms = new Map();
+const clock = () => performance.now(), rooms = new Map();
 const lobby = new Lobby({ limit: LIMIT, roomId: randomUUID });
 setInterval(() => { const due = lobby.due(); if (due !== null && Date.now() >= due) lobby.tick(Date.now()); }, 50);
 
 /** A room exists while somebody is in it. */
 function roomOf(id) {
   let r = rooms.get(id); if (r) return r;
-  r = new Room({ id, world, begin: () => lobby.begin(id, Date.now()), end: (used) => lobby.end(id, used, Date.now()) });
+  r = new Room({ id, begin: () => lobby.begin(id, Date.now()), end: (used) => lobby.end(id, used, Date.now()) });
   const pacer = new Pacer({ clock, step: (t) => r.tick(t), busy: () => r.busy(), early: 1 }); r.wake = () => pacer.wake(); r.behind = () => pacer.worst;
   rooms.set(id, r); return r;
 }

@@ -23,11 +23,15 @@ let guest = false, alone = false;      // in a room by somebody else's link; and
 let late = null;                       // both are in it, but one of them is still loading this map
 
 // ---- maps. The first one is on the screen before the menu is; the others follow in the background
-const OPEN = Object.values(MAPS).filter((m) => m.open !== false), first = MAPS[new URLSearchParams(location.search).get('map')] ?? MAPS.dock;      // ?map=<id>: that one, finished or not
-const places = {}, worlds = {}, placeOf = (id) => (places[id] ??= new Place(MAPS[id], view.full)), worldOf = (id) => (worlds[id] ??= new World(MAPS[id]));
+// ?map=<id>: that one first, finished or not, and if matches are played on it, no other
+const asked = MAPS[new URLSearchParams(location.search).get('map')], first = asked ?? MAPS.dock, OPEN = Object.values(MAPS).filter((m) => m.open !== false && (!asked || asked.open === false || m === asked));
+const places = {}, worlds = {}, placeOf = (id) => (places[id] ??= new Place(MAPS[id], view.full, tell)), worldOf = (id) => (worlds[id] ??= new World(MAPS[id]));
 let ground = first.id, want = null, trip = 0;      // where to practise; what the host of a private match asks for, null for any; which journey this is
 /** What a match can be on: nobody has to wait for a map. */
 const have = () => OPEN.filter((m) => places[m.id]?.ready).map((m) => m.id);
+
+/** Another map is there: whoever could meet this player wants to know. */
+function tell() { const m = { t: 'maps', maps: have() }; if (place === 'queue') net.lobby.send(m); net.send(m); }
 
 /** To another map: its rules at once, its picture as soon as the graphics card has it. */
 function travel(id) {
@@ -35,13 +39,12 @@ function travel(id) {
   view.show(placeOf(id)).catch((e) => { console.error(e); stop(`${MAPS[id].name} did not load (${e.message}). Reload the page.`); });
 }
 
-/** Every open map, while nobody would notice. Whoever could meet this player is told as soon as one is there. */
+/** Every open map, while nobody would notice. */
 async function stock() {
   for (const { id } of OPEN) {
-    const p = placeOf(id), rest = () => view.idle(), soon = !p.ready;
+    const p = placeOf(id), rest = () => view.idle();
     for (let wait = 5; !p.ready; wait *= 2) await p.load(rest).catch((e) => { console.warn(e); return new Promise((go) => setTimeout(go, wait * 1000)); });
     await rest(); worldOf(id).nav;
-    if (soon) { const m = { t: 'maps', maps: have() }; if (place === 'queue') net.lobby.send(m); net.send(m); }
     await p.stock(rest).catch((e) => console.warn(e));                      // fetched again when the map is on the screen
   }
 }
@@ -84,7 +87,7 @@ async function practice(id = ground) {
 }
 function find() { $('notice').textContent = ''; if (place !== 'queue') since = performance.now(); place = 'queue'; net.lobby.send({ t: 'find', maps: have() }); }
 /** Into a room by private link: yours or a friend's. */
-function visit(code, asGuest = false) { guest = asGuest; alone = false; late = null; $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, { name: settings.name, maps: have(), map: asGuest ? null : want }); }
+function visit(code, asGuest = false) { guest = asGuest; alone = false; late = null; $('notice').textContent = ''; net.lobby.send({ t: 'away' }); place = 'room'; net.enter(code, () => ({ name: settings.name, maps: have(), map: asGuest ? null : want })); }
 /** The opponent is gone before the match began. */
 function again() { net.leave(); foundAt = 0; find(); hud.banner('Opponent left. Back in the queue.', 3); }
 /** Nothing doing online: say why, and leave the player wherever they can go on playing. */
@@ -101,7 +104,7 @@ const lobby = {
     $('find').disabled = $('friend').disabled = $('join').disabled = true;
   },
   you(m) { if (settings.name && m.name !== settings.name && document.activeElement !== $('name')) { settings.name = $('name').value = m.name; save(); } },
-  go(m) { if (place !== 'queue') return; place = 'joining'; net.enter(m.room, { name: settings.name, maps: have() }); },
+  go(m) { if (place !== 'queue') return; place = 'joining'; net.enter(m.room, () => ({ name: settings.name, maps: have() })); },
   closed() { stop('Online play is closed until next month. Practice still works.'); },
   lobby(m) {
     const n = m.queued, games = m.matches;

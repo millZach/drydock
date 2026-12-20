@@ -56,9 +56,12 @@ its name, its limits, or pointing anything public at it.** A deploy lets running
 The spending limits that really stop the bill are set by Zach in the Cloudflare dashboard (Billing, Spend Management); wrangler
 cannot read or set them. The connection limit in `wrangler.jsonc` is loose (60 a minute begins to bite near 190).
 
-Zach puts the page itself on Vercel or GitHub Pages. `npm run build:page` makes that version: 1.2 MB with no models,
-textures or sounds, which it takes from the Cloudflare address in `vite.config.js`. `vercel.json` already asks for it.
-GitHub Pages needs a public repo or a paid GitHub plan.
+    npm run deploy:page                         # the public page, https://bolt-1v1.vercel.app, in Zach's Vercel account
+
+That page is 1.2 MB with no models, textures or sounds: it takes those, the lobby and the matches from the Cloudflare
+address in `vite.config.js`. **Deploy both together, Cloudflare first**, or the page and the server may not understand each
+other. The repo is not connected to Vercel on purpose: pushes must not publish anything, and the free plan refuses commits
+from a private repo whose author it doesn't know.
 
 ## Art
 
