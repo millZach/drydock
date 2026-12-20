@@ -37,9 +37,9 @@ function wall(across, at, a, b, y0, y1, openings = [], mat = 'plaster') {
 const DOOR = 2.2, SILL = 1, HEAD = 2.1;
 const door = (mid, width = 1.2) => [mid, width, 0, DOOR], pane = (mid, width = 1.2) => [mid, width, SILL, HEAD];
 
-/** The low wall beside a flight of stairs from (z0, y0) to (z1, y1), as high above every step. */
+/** The low wall beside a flight of stairs from (z0, y0) to (z1, y1), as high above every step and solid down to y0. */
 function flank(x0, x1, z0, z1, y0, y1, h = 0.9) {
-  const a = [x0, y0, z0], b = [x1, y0, z0], c = [x1, y1, z1], d = [x0, y1, z1], up = ([x, y, z]) => [x, y + h, z], [A, B, C, D] = [a, b, c, d].map(up);
+  const a = [x0, y0, z0], b = [x1, y0, z0], c = [x1, y0, z1], d = [x0, y0, z1], A = [x0, y0 + h, z0], B = [x1, y0 + h, z0], C = [x1, y1 + h, z1], D = [x0, y1 + h, z1];
   mesh([...quad(a, d, c, b), ...quad(A, B, C, D), ...quad(a, b, B, A), ...quad(b, c, C, B), ...quad(c, d, D, C), ...quad(d, a, A, D)], 'parapet');
 }
 
@@ -143,7 +143,7 @@ block(-7, 7, -25, -24, 12, 24, 'church');
 // ---- cover
 box(0, 0, 22, 2.2, 0.9, 2.2, 'stone', Math.PI / 4);
 mirror(() => {
-  boat(8.5, 0, 20.5, 0.5); box(12.8, 0, 15.2, 1.3, 1.15, 1.3, 'crate', 0.2); block(12, 14, 23, 25, 0, 2.1, 'crate');
+  boat(8.5, 0, 20.5, 0.5); block(8.9, 10.3, 14, 14.45, 0, 0.69, 'crate'); box(12.8, 0, 15.2, 1.3, 1.15, 1.3, 'crate', 0.2); block(12, 14, 23, 25, 0, 2.1, 'crate');
   box(23.4, 0, 17.4, 1.2, 1.15, 1.2, 'crate'); block(27, 28.6, 0.4, 2.2, 6, 8.4, 'plaster');
   box(11, 3, 12.6, 2.4, 0.8, 0.9, 'planter'); box(22.5, 3, 10.6, 1.6, 1, 0.7, 'planter');
   box(7.5, 6, 3, 3.2, 1.1, 1.2, 'stall'); box(12.2, 6, 4.6, 1.2, 1.15, 1.2, 'crate');

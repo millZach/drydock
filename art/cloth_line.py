@@ -48,5 +48,6 @@ def awning(k, w, out=1.5, fall=0.5, mat='canvas', valance=0.2):
         x = -w / 2 + w * i / ribs; k.tube([(x, -0.015, 0.0), (x, -fall - 0.012, out)], 0.008, 'iron', 6)
     for y, z in ((-0.012, 0.012), (-fall - 0.014, out)):
         k.tube([(-w / 2, y, z), (w / 2, y, z)], 0.011, 'iron', 8)
-    for x in (-w / 2, w / 2):
-        k.tube([(x, -fall - 0.5, 0.0), (x, -fall - 0.012, out * 0.96)], 0.008, 'iron', 6); k.box((x - 0.02, -fall - 0.56, 0), (x + 0.02, -fall - 0.44, 0.012), 'iron', 0.003)
+    for s in (-1, 1):                                                      # a cheek on either side, and an arm under the cloth from the wall to its front edge
+        x = s * w / 2; side = [[V((x + s * 0.004 * math.sin(i * 1.9) * v, -fall * i / 8 - valance * v * (0.8 + 0.2 * abs(math.cos(i / 8 * math.pi * 1.5))), out * i / 8)) for i in range(9)] for v in (0, 0.5, 1)]; k.sheet(side, mat if s < 0 else 'linen' if ((n - 1) // 4) % 2 else mat)
+        x -= s * 0.07; k.tube([(x, -fall - 0.03, 0.0), (x, -fall - 0.03, out * 0.5), (x, -fall - 0.014, out)], 0.011, 'iron', 6); k.box((x - 0.03, -fall - 0.1, 0), (x + 0.03, -fall + 0.04, 0.014), 'iron', 0.003)

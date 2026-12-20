@@ -82,10 +82,14 @@ Models are Python, run by Blender 5.2. `art/<name>.py` builds one, `art/export.p
     python -I tools/sounds.py                   # Hill Town's recordings, from their sources into public/audio
     sh tools/pair.sh                            # both rifles from the same views, side by side
 
-Hill Town is built on its own collision: `art/town.py` reads the solids of `shared/maps/hilltown.js`, `art/lime.py` turns them into one
-soft mass of plaster, and `house.py`, `street.py`, `garden.py`, `cloth_line.py` and `quay.py` hold the parts that go on it. After a change of
-the layout run every `town:hill_*`, the bake and `node tools/fit.mjs hilltown`. `thin` and `glow` in `client/maps/hilltown.json` are
-leaves and cloth the sun shines through, and lamps.
+Hill Town is built on its own collision. `art/front.py` reads the solids of `shared/maps/hilltown.js` and decides what goes on every wall
+(doors, windows, lamps, spouts, by the side's own style and dice; `BY_HAND` overrules it); run it alone to see the list, it needs no Blender.
+`art/town.py` puts that there and adds what makes each terrace its own; `art/town_rim.py` is the houses round the edge, the hillside and the
+harbour. `art/lime.py` turns the solids into one soft mass of plaster, and `house.py`, `street.py`, `garden.py`, `cloth_line.py` and `quay.py`
+hold the parts that go on it. Both halves are drawn for x > 0; the west is mirrored. Nothing may stand out more than 15 cm into where a body can be,
+unless it has a solid or hangs over people's heads. After a change of the layout run every `town:hill_*`, the bake and `node tools/fit.mjs hilltown`.
+In `client/maps/hilltown.json`, `thin` and `glow` are leaves and cloth the sun shines through, and lamps; `roam` and `vary` keep stains and pieces
+from looking the same twice; `light.dusk` (`art/pack.py`) and `baked` (`tools/bake.mjs`) make the evening.
 
 `art/arms.py` holds what both rifles share: it maps pixels of a concept picture to rifle space, so a part is
 placed where the picture shows it. The soldier carries a light copy of each rifle, so rebuild `soldier` after

@@ -16,8 +16,8 @@ SETS = {
     'green_metal_rust': '2k', 'blue_metal_plate': '2k', 'rusty_metal_04': '2k', 'rusty_metal_02': '2k', 'rust_coarse_01': '2k', 'rusty_metal_05': '2k',
     # walked-on metal, timber, ground
     'metal_plate': '2k', 'metal_grate_rusty': '2k', 'rough_wood': '2k', 'old_planks_02': '2k', 'asphalt_04': '2k',
-    # Hill Town: lime plaster (smoothed by hand, over rubble, flaking) and the bare render under it, limestone, clay, cloth
-    'clay_plaster': '2k', 'plastered_stone_wall': '2k', 'white_rough_plaster': '2k', 'white_plaster_02': '2k',
+    # Hill Town: lime plaster (smoothed by hand, over rubble, old and flaking), limestone, clay, cloth
+    'clay_plaster': '2k', 'plastered_stone_wall': '2k', 'white_rough_plaster': '2k',
     'rock_boulder_dry': '2k', 'red_plaster_weathered': '2k', 'rough_linen': '2k',
 }
 BODY = 'https://raw.githubusercontent.com/makehumancommunity/mpfb2/232321450cb8f1090efb30dd70465c6749dc94d6/'
