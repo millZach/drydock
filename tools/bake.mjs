@@ -3,7 +3,7 @@
 // The map's client/maps/<map>.json says which models stand in it and, as baked: { min, span }, where the grid goes. Two choices of taste, 0 to 1,
 // for white walls under a coloured sun: baked.even, how far red, green and blue must agree about where the light comes from, and
 // baked.grey, how much of its own colour a thing keeps from the light it passes on (else a roof of tiles turns the wall next to it pink).
-// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them. Zero for none. baked.sky: [how much brighter the sky's light
+// baked.lamps: how strongly things that glow (`glow` of a material) light what is around them, paler than they look. Zero for none. baked.sky: [how much brighter the sky's light
 // is than the picture of it, how much of its colour the light loses]. baked.near: a point with walls on most sides nearer than this, a window's recess, counts
 // as inside them, or its dark spreads over the wall around. baked.step: metres between points. baked.round: [of brightness, of direction], coarser numbers for a
 // smaller download.
@@ -60,7 +60,7 @@ function glowing([pos, mat]) {
   }
   return out.map((l) => {
     const m = all[l.mat], flat = Math.min(1, Math.hypot(...l.n) / l.area), size = Math.min(flat > 0.5 ? 0.06 : 0.2, l.area / 4) * m.glow * LAMPS; c.set(m.tint); const even = 0.3 * c.r + 0.5 * c.g + 0.2 * c.b;
-    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => (v + (even - v) * GREY) * size) };
+    return { at: l.at.map((v, k) => v / l.area + l.n[k] / l.area * 0.25), way: flat > 0.5 ? l.n.map((v) => v / l.area) : null, power: [c.r, c.g, c.b].map((v) => (v + (even - v) * (1 + GREY) / 2) * size) };
   });
 }
 

@@ -46,7 +46,11 @@ def window(k, w, h, mat='paint_blue', leaf='open', sill=True, deep=DEEP, lit=Fal
     r = k.rng; k.grime = r.uniform(0.25, 0.5); z = -deep
     if sill:
         k.box((-w / 2 - 0.07, -0.055, z - 0.02), (w / 2 + 0.07, 0.0, 0.045), 'stone', 0.012)
-    k.box((-w / 2 - 0.04, -0.04, z - 0.1), (w / 2 + 0.04, h + 0.04, z - 0.03), 'pane' if lit else 'glass', 0)
+    k.box((-w / 2 - 0.04, -0.04, z - 0.1), (w / 2 + 0.04, h + 0.04, z - 0.07 if lit else z - 0.03), 'pane' if lit else 'glass', 0)
+    if lit or (sill and leaf == 'open' and r.random() < 0.6):                # curtains, the lamp behind them, or half drawn in the daylight
+        for s in (-1, 1):
+            a, b = sorted((s * w / 2, s * r.uniform(0.0, 0.07) if lit else s * w * r.uniform(0.22, 0.36))); n = max(3, round((b - a) / 0.06)); ph = r.uniform(0, 6); q = 0.012 if lit else 0.004
+            k.sheet([[(a + (b - a) * i / (4 * n), y, z - 0.05 + (0.045 - q if not lit else 0) + q * math.sin(i * math.pi / 2 + ph + 0.4 * math.sin(i * 0.7))) for i in range(4 * n + 1)] for y in (0, h)], 'pane' if lit else 'linen')
     f = 0.055
     for a, b in (((-w / 2 - 0.04, 0, z - 0.03), (-w / 2 + f, h + 0.04, z + 0.03)), ((w / 2 - f, 0, z - 0.03), (w / 2 + 0.04, h + 0.04, z + 0.03)), ((-w / 2, h - f, z - 0.03), (w / 2, h + 0.04, z + 0.028)), ((-w / 2, 0, z - 0.03), (w / 2, f, z + 0.034))):
         k.box(a, b, mat, 0.005)
@@ -169,14 +173,14 @@ def leaf(k, w, h, mat):
     k.box((w - 0.1, h * 0.46, 0.04), (w - 0.06, h * 0.46 + 0.17, 0.052), 'iron', 0.003); k.lathe((w - 0.08, h * 0.46 + 0.12, 0.052), (0, 0, 1), [(0.02, 0), (0.008, 0.006), (0.009, 0.014), (0.02, 0.02), (0.016, 0.03), (0, 0.032)], 'iron', 10, caps=False)
 
 
-def opened(k, w, h, mat, tall, leaves=True, deep=0.3):
-    """The frame of an opening people shoot and walk through, its doors or shutters folded back on the wall. The hole itself stays free."""
-    k.grime = 0.4; trim(k, w, h, sill=0 if tall else 0.0)
-    if leaves:
-        for s in (-1, 1):
-            with k.at(s * (w / 2 + 0.02), 0.02, 0.03, ry=s * (math.pi - 0.03)):
-                with (k.mirror('x') if s > 0 else k.at()):
-                    (leaf if tall else shutter)(k, w / 2 - 0.01, h - 0.03, mat)
+def opened(k, w, h, mat, tall, leaves=(-1, 1), deep=0.3):
+    """The frame of an opening people shoot and walk through, its doors or shutters folded back on the wall, on the sides where there is room for them.
+    The hole itself stays free."""
+    k.grime = 0.4; trim(k, w, h)
+    for s in leaves:
+        with k.at(s * (w / 2 + 0.02), 0.02, 0.03, ry=s * (math.pi - 0.03)):
+            with (k.mirror('x') if s > 0 else k.at()):
+                (leaf if tall else shutter)(k, w / 2 - 0.01, h - 0.03, mat)
     if tall:
         k.box((-w / 2, -0.06, -deep), (w / 2, 0.012, 0.02), 'stone', 0.01)
     else:
@@ -206,12 +210,12 @@ def globe(k, drop=0.16, r=0.15):
 def bulbs(k, a, b, n=9, sag=0.35):
     """A string of small lamps between two hooks."""
     a, b = V(a), V(b); at = lambda t: a.lerp(b, t) - V((0, sag * 4 * t * (1 - t), 0)); k.grime = 0.4
-    k.tube([at(i / 20) for i in range(21)], 0.0045, 'iron', 4)
+    k.tube([at(i / 20) for i in range(21)], 0.0032, 'iron', 4)
     for i in range(n):
         p = at((i + 0.5) / n); k.lathe(p, (0, -1, 0), [(0.012, 0), (0.016, 0.01), (0.016, 0.045), (0.01, 0.05)], 'iron', 7, caps=False); k.lathe(p - V((0, 0.045, 0)), (0, -1, 0), [(0.01, 0), (0.028, 0.022), (0.034, 0.045), (0.024, 0.07), (0, 0.08)], 'lamp', 8, caps=False)
 
 
-def cable(k, a, b, sag=0.3, r=0.0055):
+def cable(k, a, b, sag=0.3, r=0.004):
     a, b = V(a), V(b); k.tube([a.lerp(b, i / 12) - V((0, sag * 4 * (i / 12) * (1 - i / 12), 0)) for i in range(13)], r, 'iron', 4)
     for p in (a, b):
         k.lathe(p, (0, 1, 0), [(0.0, -0.03), (0.02, -0.02), (0.025, 0.0), (0.02, 0.02), (0, 0.03)], 'paint_white', 8, caps=False)

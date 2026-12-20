@@ -228,12 +228,32 @@ def furnish(side, name, wall, u0, u1):
     return out
 
 
+def along(wall):
+    """1 if things drawn on this wall from left to right go up in u, or -1."""
+    return 1 if wall[0] in ('z+', 'x-') else -1
+
+
 def over_heads(i):
     """A lamp somebody could walk into from the top of a crate or a planter is left out."""
     x, z = point(i['wall'], i['u'], 0.3); return i['kind'] != 'lantern' or not any(s['mat'] in ('crate', 'planter', 'stall') and s['kind'] == 'box' and a[0] - 0.4 < x < b[0] + 0.4 and a[2] - 0.4 < z < b[2] + 0.4 and i['y'] - 2.3 < b[1] < i['y'] for s, a, b in SPANS)
 
 
 ITEMS = [i for side in (WEST, EAST) for name, box in [*HOUSES.items(), *BANKS.items()] for wall, u0, u1 in walls(box[:6]) if len(box) == 6 or wall[0] == box[6] for i in furnish(side, name, wall, u0, u1) if over_heads(i)]
+
+
+def folded():
+    """On which sides of an opening there is room to fold a door or a shutter back on the wall. Doors come first."""
+    ways = sorted((i for i in ITEMS if i['kind'] == 'way'), key=lambda i: -i['tall'])
+    for i in ways:
+        near = [q for q in ways if q is not i and q['side'] == i['side'] and q['wall'] == i['wall'] and q['y'] < i['y'] + i['h'] and q['y'] + q['h'] > i['y']]
+        taken = [span for q in near for span in ((q['u'] - q['w'] / 2, q['u'] + q['w'] / 2), *q.get('spans', ()))]; x0, x1, z0, z1 = HOUSES[i['house']][:4]; lo, hi = (x0, x1) if i['wall'][0][0] == 'z' else (z0, z1); i['leaves'], i['spans'] = [], []
+        for s in (-1, 1) if i['house'] != 'boats' or i['tall'] else ():
+            a, b = sorted((i['u'] + s * (i['w'] / 2 + 0.02), i['u'] + s * (i['w'] + 0.02)))
+            if a > lo - 0.05 and b < hi + 0.05 and all(b < c or a > d for c, d in taken):
+                i['leaves'].append(s * along(i['wall'])); i['spans'].append((a, b))
+
+
+folded()
 
 
 def at(i, u=0.0, y=0.0, out=0.0):

@@ -241,7 +241,7 @@ export function surfaceMaterial({ decal = false, ao = true } = {}) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', NORMAL)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y * tone;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y * tone * (0.35 + 0.65 * abs(dot(normal, normalize(vViewPosition))));')
       .replace('#include <lights_fragment_end>', `${THROUGH}#include <lights_fragment_end>`), { ao });
   };
   m.customProgramCacheKey = () => `surface${decal ? 1 : 0}${ao ? 1 : 0}`;

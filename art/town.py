@@ -102,10 +102,10 @@ def mass(row, j):
     def pick(p, n, mats):                                                  # floors are stone on top only, and roofs are older than walls
         flat, upright = n[:, 1] > 0.8, n[:, 1] < 0.6; q = p * (side, 1, 1)
         for name, top, under in (('paving', 'lime_edge', 'lime_rubble'), ('quay', 'flag', 'stone')):
-            at = mats == name; mats[at] = np.where(upright, under, np.where(np.abs(p[:, 1] - 9) < 0.1, 'earth', top))[at]
+            at = mats == name; mats[at] = np.where(upright, under, np.where(np.abs(p[:, 1] - 9) < 0.1, 'earth', top))[at]; mats[at & ~upright & (p[:, 1] - 3 * np.round(p[:, 1] / 3) > 0.012)] = 'lime'            # where a wall curves out of it
         mats[(mats == 'lime') & flat] = 'lime_old'; mats[(mats == 'wood') & (n[:, 1] < 0.93)] = 'lime'; mats[(mats == 'lime_rubble') & (p[:, 1] > 22)] = 'stone'
         if side > 0:
-            room = np.any([inside(q, b) for b in ROOMS], 0)
+            room = np.any([inside(q, (*b[:5], b[5] + 0.31)) for b in ROOMS], 0)
             for b in ochre:
                 mats[(mats == 'lime') & inside(q, (*b[:5], b[5] - 0.06)) & ~room & (n[:, 1] > -0.6)] = 'ochre'
         return mats
@@ -209,13 +209,13 @@ def clear(side, wall, u, y0, y1):
 
 
 def stands(side, wall, u, w, n, y0, y1):
-    """Where n brackets go under something w wide at u: evenly, or beside what is in the way. Measured from its middle."""
+    """Where n brackets go under something w wide at u: evenly, or beside what is in the way. Measured from its middle, from left to right."""
     out = []
     for i in range(n):
         x = -w / 2 + w * i / (n - 1); at = [x + s * d for d in np.arange(0, 0.75, 0.05) for s in (1, -1) if abs(x + s * d) <= w / 2 + 1e-6 and clear(side, wall, u + x + s * d, y0, y1)]
         if at and all(abs(at[0] - q) > 0.5 for q in out):
             out.append(at[0])
-    return out
+    return [front.along(wall) * x for x in out]
 
 
 def canopy(k, w, y=0.12, out=1.0, mat='wood_dark', eave=0.3, at=None):
@@ -257,9 +257,9 @@ def fit(k, i):
     elif kind == 'french':
         house.french(k, w, h, paint)
     elif kind == 'way':
-        house.opened(k, w, h, paint, i['tall'], leaves=i['house'] != 'boats' or i['tall'])
+        house.opened(k, w, h, paint, i['tall'], i['leaves'])
     elif kind == 'wire':
-        house.wire(k, [(0, 0, 0.012), (w / 2, -0.05, 0.012), (w, 0.0, 0.012)])
+        s = front.along(i['wall']); house.wire(k, [(0, 0, 0.012), (s * w / 2, -0.05, 0.012), (s * w, 0.0, 0.012)])
     elif kind == 'pipe':
         house.pipe(k, h)
     elif kind in ('lantern', 'spout', 'vent'):
@@ -417,8 +417,8 @@ FLOATS = {WEST: ((('z+', 14), 8.5, 2.55), (('z+', 14), 10.5, 2.5), (('z+', 15), 
 BUOYS = {WEST: ((10.55, 14.2, 'citrus'), (14.6, 19.9, 'citrus'), (22.4, 19.4, 'paint_white')), EAST: ((10.55, 14.2, 'paint_white'), (14.6, 19.8, 'citrus'), (14.6, 20.2, 'citrus'))}
 HEAPS = {WEST: ((10.4, 14.75, 0.55, 'wood'), (21.2, 22.2, 0.45, 'leaf_dry')), EAST: ((6.9, 14.8, 0.6, 'leaf_dry'), (21.2, 22.2, 0.45, 'wood'), (22.9, 15.7, 0.4, 'wood'))}            # x, z, radius, what of
 TUBS = {WEST: ((13.2, 22.7, 0.1, 1), (23.6, 23.0, 1.5, 1)), EAST: ((12.5, 22.72, 0.1, 1), (13.3, 22.74, -0.1, 1), (23.7, 22.5, 1.5, 1))}
-CABLES = ((1, (13.0, 5.7, 7.2), (16.85, 6.6, 7.4), 0.2), (1, (19.75, 8.6, 8.15), (19.6, 5.75, 11.0), 0.12), (3, (13.0, 11.75, -9.0), (19.0, 11.7, -6.2), 0.15), (0, (16.0, 5.6, 14.3), (12.6, 5.75, 11.0), 0.12), (2, (25.15, 8.6, 2.6), (27.0, 8.25, 1.6), 0.05))
-LIGHTS = ((2, (9.9, 8.75, 0.0), (16.85, 8.75, 5.4), 11, 0.25), (1, (13.0, 5.8, 9.6), (16.0, 5.8, 12.2), 6, 0.16), (1, (22.25, 8.65, 8.15), (22.2, 5.85, 11.0), 6, 0.12), (3, (13.0, 11.85, -8.4), (19.0, 11.8, -4.6), 9, 0.25), (0, (14.85, 2.85, 17.2), (16.0, 4.6, 15.0), 5, 0.12))
+CABLES = ((1, (19.75, 8.6, 8.15), (19.6, 5.75, 11.0), 0.12), (3, (13.0, 11.75, -9.0), (19.0, 11.7, -6.2), 0.15), (0, (16.0, 5.6, 14.3), (12.6, 5.75, 11.0), 0.12), (2, (25.15, 8.6, 2.6), (27.0, 8.25, 1.6), 0.05))
+LIGHTS = ((2, (9.9, 8.9, 0.0), (16.85, 8.9, 5.4), 11, 0.16), (1, (13.0, 5.8, 9.6), (16.0, 5.8, 12.2), 6, 0.16), (1, (22.25, 8.65, 8.15), (22.2, 5.85, 11.0), 6, 0.12), (3, (13.0, 11.85, -8.4), (19.0, 11.8, -4.6), 9, 0.25), (0, (14.85, 2.85, 17.2), (16.0, 4.6, 15.0), 5, 0.12))
 PERGOLAS = [(1, ('z+', 11), 7.4, 12.6, 5.5, 1.9), (4, ('x+', 8), -17.6, -13.6, 15.0, 1.8)]               # in the east: level, wall, from, to, height, reach
 
 
@@ -437,7 +437,7 @@ def pergola(k, side, wall, u0, u1, y, out):
 def tops(kits, side):
     """What keeps the rain out of a wall that stands by itself: slabs in the west, ridge tiles in the east. And a ledge round the little houses."""
     for s, a, b in SPANS:
-        if s['mat'] != 'plaster' or s['kind'] != 'box' or a[0] < 0 or border(s) or front.solid((a[0] + b[0]) / 2, b[1] + 0.1, (a[2] + b[2]) / 2) or b[1] > 22:
+        if s['mat'] != 'plaster' or s['kind'] != 'box' or a[0] < 0 or border(s) or front.solid((a[0] + b[0]) / 2, b[1] + 0.1, (a[2] + b[2]) / 2) or b[1] > 22 or (front.house_at(*((p + q) / 2 for p, q in zip(a, b))) and b[1] % 3 > 0.01):
             continue
         wide, deep = b[0] - a[0], b[2] - a[2]; k = kits[min(4, floor_of(a[1]))]
         if min(wide, deep) < 0.32:
@@ -575,6 +575,7 @@ def church():
     k = Kit('church', 3); w, h = PORTAL
     with k.at(0, 12, -24):
         house.archdoor(k, w, h, 'paint_blue', grime=0.75); k.grime = 0.4
+        k.box((-7.04, 11.9, -0.1), (7.04, 12.06, 0.05), 'stone', 0.02)     # under the gable
         for y, out in ((5.9, 0.07), (10.4, 0.12)):                         # two cornices
             k.box((-7.0, y, -0.1), (7.0, y + 0.12, out), 'lime_edge', 0.02); k.box((-7.0, y + 0.12, -0.1), (7.0, y + 0.24, out + 0.06), 'stone', 0.025)
         for s in (-1, 1):                                                  # cut stone up both corners
@@ -673,7 +674,7 @@ def climber(k, g, x, z, y0, y1, count, seed, mats=('bract', 'bract_pale', 'leaf'
     vine(k, [(x - 0.24, y0 + 0.3, z + 0.1), (x - 0.12, y0 + H * 0.4, z + 0.1), (x - 0.05, y1 - 1.0, z + 0.08), (x + 0.12, y1 - 0.35, z - 0.1), (x + 0.12, y1, z - 0.9)], 0.02, 0.007)
     blobs = [(x - 0.25, y1 - 0.22, z + 0.12, 0.46, 0.42, 0.3), (x - 0.15, y1 - 0.8, z + 0.12, 0.3, 0.42, 0.22), (x - 0.3, y1 - 1.4, z + 0.1, 0.2, 0.36, 0.15), (x - 0.6, y1 - 0.55, z + 0.1, 0.28, 0.26, 0.2)]
     blobs += [(x - 0.25 - 0.55 * (i + 1) + j(0.08), y1 + 0.02 + 0.04 * i, z + 0.1 - 0.02 * i, 0.56 - 0.07 * i, 0.36 - 0.075 * i, 0.32 - 0.04 * i) for i in range(along)] + [(x + 0.09 - 0.02 * i, y1 - 0.2 + 0.12 * i, z - 0.35 - 0.6 * i, 0.25 - 0.02 * i, 0.42 - 0.1 * i, 0.5 - 0.04 * i) for i in range(back)]
-    bush(g, blobs, round(count * 1.2), size=(0.03, 0.056), flower=flower, mats=mats, behind=lambda p: (p[:, 0] < x + 0.015) & (p[:, 2] < z + 0.015) & (p[:, 1] < y1 + 0.06))
+    bush(g, blobs, round(count * 0.7), size=(0.036, 0.066), flower=flower, mats=mats, shape='round', behind=lambda p: (p[:, 0] < x + 0.015) & (p[:, 2] < z + 0.015) & (p[:, 1] < y1 + 0.06))
     for i in range(6):
         px, pz = (x - r.uniform(0.2, 1.9), z + r.uniform(0.28, 0.36)) if i < 4 else (x + r.uniform(0.26, 0.32), z - r.uniform(0.3, 1.2)); py, n = y1 - r.uniform(-0.05, 0.35), r.uniform(0.35, 0.95); d = (j(0.12), r.uniform(0.06, 0.14)) if i < 4 else (r.uniform(0.06, 0.12), j(0.12))
         path = [(px + d[0] * t, py + 0.1 * math.sin(t * 2) - n * t * t, pz + d[1] * math.sin(t * 1.8)) for t in np.linspace(0, 1, 8)]; vine(k, path, 0.004, 0.002); shoot(g, path, flower=0.4 if 'bract' in mats else 0.0, mats=(mats[0], 'leaf'))
@@ -682,7 +683,7 @@ def climber(k, g, x, z, y0, y1, count, seed, mats=('bract', 'bract_pale', 'leaf'
 def fallen(g, x, z, y, n, mat='bract_pale', spread=0.7):
     """What a climber has dropped."""
     q = np.array([p for p in g.r.normal(size=(n, 2)) * spread + (x, z) if front.seen(*p, y)]).reshape(-1, 2); n = len(q)
-    g.leaves(np.column_stack([q[:, 0], np.full(n, y + 0.012), q[:, 1]]), g.r.normal(size=(n, 3)) * (1, 0.15, 1), np.array([0, 1, 0]) + g.r.normal(size=(n, 3)) * 0.22, g.r.uniform(0.03, 0.055, n), 0.9, mat, grime=0.5)
+    g.leaves(np.column_stack([q[:, 0], np.full(n, y + 0.012), q[:, 1]]), g.r.normal(size=(n, 3)) * (1, 0.15, 1), np.array([0, 1, 0]) + g.r.normal(size=(n, 3)) * 0.22, g.r.uniform(0.03, 0.055, n), 0.9, mat, grime=0.5, shape='round')
 
 
 def hang(k, g, a, b, drop, size=0.045, flower=0.4, **how):
@@ -698,40 +699,44 @@ def growing(side):
         climber(k, gs[1], 13, 11, 3, 6, 5200, 2, along=2); fallen(gs[1], 13.3, 11.5, 3, 200)
         climber(k, gs[3], 13, -8, 9, 12, 4800, 3, back=1); fallen(gs[3], 13.0, -7.4, 9, 200)
         climber(k, gs[0], 22.15, 23.15, 0, 3, 3200, 4, along=1)
-        bush(gs[0], [(x, 2.98 - 0.25 * abs(math.sin(i * 2.1)), 14.1, 0.4, 0.3 + 0.2 * abs(math.sin(i * 1.7)), 0.22) for i, x in enumerate(np.linspace(8.2, 12.2, 8))], 5000, size=(0.03, 0.056), behind=lambda p: (p[:, 2] < 14.03) & (p[:, 1] < 3.02))
+        bush(gs[0], [(x, 2.98 - 0.25 * abs(math.sin(i * 2.1)), 14.1, 0.4, 0.3 + 0.2 * abs(math.sin(i * 1.7)), 0.22) for i, x in enumerate(np.linspace(8.2, 12.2, 8))], 2900, size=(0.036, 0.066), shape='round', behind=lambda p: (p[:, 2] < 14.03) & (p[:, 1] < 3.02))
         for i in range(12):                                                # it hangs down over the harbour wall
             x = 8.0 + i * 0.38; hang(k, gs[0], (x, 2.8, 14.1), (x + 0.1, 0, 14.06), 0.4 + 0.5 * abs(math.sin(i * 1.3)))
     else:
         climber(k, gs[2], 13, 0, 6, 9, 4600, 5, along=2, **vines); climber(k, gs[0], 22.15, 23.15, 0, 3, 2800, 6, along=1, **vines); climber(k, gs[3], 13, -8, 9, 12, 4200, 7, **vines)
         for n, (way, at), u0, u1, y, out in PERGOLAS:                      # vines over the beams, trailing between them
             P = lambda a, b, d: (a, b, at + d) if way[0] == 'z' else (at + d, b, a); u = np.linspace(u0 + 0.2, u1 - 0.2, round((u1 - u0) / 0.42))
-            bush(gs[n], [(*P(a + r.uniform(-0.1, 0.1), y + 0.17, d), 0.36, 0.13, 0.36) for a in u for d in np.linspace(0.25, out, 4) if r.random() < 0.8], 6400, size=(0.055, 0.1), flower=0.5, mats=('leaf', 'leaf', 'leaf', 'leaf_dry'), droop=0.2, wide=0.85)
+            bush(gs[n], [(*P(a + r.uniform(-0.1, 0.1), y + 0.17, d), 0.36, 0.13, 0.36) for a in u for d in np.linspace(0.25, out, 4) if r.random() < 0.8], 4200, size=(0.06, 0.11), flower=0.5, mats=('leaf', 'leaf', 'leaf', 'leaf_dry'), droop=0.2, wide=0.9, shape='vine')
             vine(k, [P(u0 + 0.1, y - 2.5, 0.15), P(u0 + 0.2, y - 1.7, 0.1), P(u0 + 0.05, y - 0.8, 0.12), P(u0 + 0.2, y + 0.1, 0.2), P(u0 + 1.6, y + 0.16, out * 0.5), P(u1 - 0.8, y + 0.16, out * 0.6)], 0.05, 0.012)
             for _ in range(11):
                 a, d = r.uniform(u0, u1), r.choice((out, out, out * 0.5)); hang(k, gs[n], P(a, y + 0.1, d), P(a + 0.06, 0, d + 0.05), r.uniform(0.25, 0.6), size=0.06, flower=0)
+    wall = [(25.02, 12.56 + 0.05 * (i % 2), -11.6 + 0.3 * i, 0.3, 0.24 + 0.08 * (i % 3), 0.26) for i in range(7)] + [(25.22, 12.2 - 0.34 * i, -11.1 + 0.12 * i, 0.14, 0.3, 0.34 - 0.05 * i) for i in range(4)]; kinds = {} if west else vines
+    bush(gs[3], wall, 1600, size=(0.038, 0.07), shape='round', behind=lambda p: (p[:, 0] < 25.165) & (p[:, 0] > 24.84) & (p[:, 1] < 12.6), **kinds); vine(k, [(25.42, 8.95, -11.0), (25.22, 9.6, -10.9), (25.2, 10.6, -11.1), (25.2, 11.6, -10.9), (25.2, 12.5, -11.2)], 0.03, 0.01)          # over the garden wall
+    for i in range(7):
+        z = -11.6 + 0.27 * i; hang(k, gs[3], (25.24, 12.4, z), (25.22, 0, z + 0.1), r.uniform(0.4, 1.1), flower=0.4 if west else 0, mats=('bract', 'leaf') if west else ('leaf', 'leaf'))
     bloom = (('bract_pale', 'bract', 'leaf', 'leaf_dry'), ('linen', 'linen', 'leaf', 'leaf_dry')) if west else (('tile', 'canvas', 'leaf', 'leaf_dry'), ('citrus', 'citrus', 'leaf', 'leaf_dry')); green = ('leaf', 'leaf_dry', 'leaf', 'leaf_dry')
     for o in planted(side):
-        x, y, z, rad = (o[q] for q in 'xyzr'); top = y + o['h'] * 0.95; s = rad * r.uniform(1.25, 1.7); tall = r.choice((0.75, 0.75, 1.5)); count = 130
+        x, y, z, rad = (o[q] for q in 'xyzr'); top = y + o['h'] * 0.95; s = rad * r.uniform(1.25, 1.7); tall = r.choice((0.75, 0.75, 1.5)); count = 75
         if o['kind'] == 'trough':
-            n = round(o['w'] / 0.14); blobs = [(*(lambda p: (p[0], top + s * 0.4, p[1]))(front.point(o['wall'], o['u'] + o['w'] * ((j + 0.5) / n - 0.5), 0.085)), s * 0.8, s * r.uniform(0.7, 1.5), s * 0.75) for j in range(n)]; count = 75 * n
+            n = round(o['w'] / 0.14); blobs = [(*(lambda p: (p[0], top + s * 0.4, p[1]))(front.point(o['wall'], o['u'] + o['w'] * ((j + 0.5) / n - 0.5), 0.085)), s * 0.8, s * r.uniform(0.7, 1.5), s * 0.75) for j in range(n)]; count = 42 * n
         else:
             blobs = [(x, top + s * 0.6 * tall, z, s, s * 0.8 * tall, s), (x + s * 0.4, top + s * 0.3, z + s * 0.3, s * 0.7, s * 0.6, s * 0.7), (x - s * 0.3, top + s * 0.2, z - s * 0.1, s * 0.7, s * 0.5, s * 0.6)]
-        bush(gs[floor_of(y)], blobs, count, size=(0.034, 0.072), flower=0.3, mats=r.choice((*bloom, green)), droop=r.choice((0.1, -0.4)), wide=r.choice((0.8, 0.45)))
+        bush(gs[floor_of(y)], blobs, count, shape='round', size=(0.04, 0.084), flower=0.3, mats=r.choice((*bloom, green)), droop=r.choice((0.1, -0.4)), wide=r.choice((0.8, 0.45)))
     for i in ITEMS:
         if i['side'] == side and i.get('box') and i['kind'] in ('open', 'lit', 'closed'):
             n = max(3, round(i['w'] / 0.2)); at = [front.point(i['wall'], i['u'] + i['w'] * ((j + 0.5) / n - 0.5), 0.085) for j in range(n)]
-            bush(gs[level(i)], [(x, i['y'] + 0.04, z, 0.13, r.uniform(0.11, 0.17), 0.13) for x, z in at], 300, size=(0.03, 0.062), flower=0.45, mats=r.choice(bloom), droop=0.5)
+            bush(gs[level(i)], [(x, i['y'] + 0.04, z, 0.13, r.uniform(0.11, 0.17), 0.13) for x, z in at], 170, shape='round', size=(0.036, 0.074), flower=0.45, mats=r.choice(bloom), droop=0.5)
     for s, a, b in SPANS:
         if s['mat'] != 'planter' or a[0] < 0:
             continue
         x, y, z, e, d = s['x'], b[1] - 0.09, s['z'], s['w'] / 2 - 0.2, s['d'] / 2 - 0.2; g = gs[floor_of(a[1])]
         if any(t['mat'] == 'trunk' and abs(t['x'] - x) < 0.1 and abs(t['z'] - z) < 0.1 for t in SOLIDS):
-            tree(k, g, x, y, z, kind='olive' if west else 'lemon', leaves=4600 if west else 3800)
+            tree(k, g, x, y, z, kind='olive' if west else 'lemon', leaves=4600 if west else 2600)
             bed(g, x - e - 0.1, x + e + 0.1, z - d - 0.1, z + d + 0.1, y, 260, 0.13, 0.2)
         else:
-            bush(g, [(x - e + 2 * e * (i + 0.5) / 5, y + 0.12 + 0.06 * (i % 2), z + 0.08 * (-1) ** i, e / 4, 0.2 + 0.05 * (i % 3), d * 0.95) for i in range(5)], 1500, size=(0.034, 0.07), flower=0.3, mats=bloom[0])
+            bush(g, [(x - e + 2 * e * (i + 0.5) / 5, y + 0.12 + 0.06 * (i % 2), z + 0.08 * (-1) ** i, e / 4, 0.2 + 0.05 * (i % 3), d * 0.95) for i in range(5)], 850, shape='round', size=(0.04, 0.084), flower=0.3, mats=bloom[0])
     for x0, x1, z0, z1 in BEDS:
-        bed(gs[3], x0, x1, z0, z1, 9, int(1000 * (x1 - x0) * (z1 - z0)), 0.17, 0.4 if west else 0.25)
+        bed(gs[3], x0, x1, z0, z1, 9, int(800 * (x1 - x0) * (z1 - z0)), 0.17, 0.4 if west else 0.25)
     k.build()
     for g in gs:
         if g.rows:

@@ -132,4 +132,4 @@ def tub(k, l=0.7, w=0.42, h=0.16, mat='paint_white', fish=False):
     for i in range(26 if fish else 0):
         x, z, a = r.uniform(-l / 2 + 0.13, l / 2 - 0.13), r.uniform(-w / 2 + 0.06, w / 2 - 0.06), r.uniform(-0.5, 0.5); L = r.uniform(0.17, 0.24)
         with k.at(x, 0.05 + i * 0.0032, z, ry=a, s=1):
-            k.grime = r.uniform(0.1, 0.5); k.lathe((-L / 2, 0, 0), (1, 0, 0), [(0.004, 0), (0.016, L * 0.12), (0.024, L * 0.4), (0.013, L * 0.8), (0.005, L * 0.88), (0.022, L), (0, L)], 'iron' if i % 3 else 'linen', 6, caps=False)
+            k.grime = r.uniform(0.1, 0.5); k.lathe((-L / 2, 0, 0), (1, 0, 0), [(0.004, 0), (0.016, L * 0.12), (0.024, L * 0.4), (0.013, L * 0.8), (0.005, L * 0.88), (0.022, L), (0, L)], 'linen_blue' if i % 3 else 'linen', 6, caps=False)
