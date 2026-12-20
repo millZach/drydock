@@ -1,15 +1,17 @@
 // Does the art agree with what stops a bullet? Fires shots a player could fire at both a map's models and its
-// collision, and lists where they disagree.   node tools/fit.mjs [dock] [--shots 60000] [--limit 0.25]
+// collision, and lists where they disagree.   node tools/fit.mjs [dock] [--shots 60000] [--limit 0.25] [--from x0,x1,z0,z1]
+// Leaves and cloth (`thin`) stop nothing and are left out. --from: only shots by somebody standing there.
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { MAPS } from '../shared/maps/index.js';
 import { solidTriangles } from '../shared/maps/build.js';
 
-const id = process.argv[2]?.startsWith('--') ? 'dock' : process.argv[2] ?? 'dock', { solids: SOLIDS, grid } = MAPS[id], { models, scenery = [], dressed } = JSON.parse(readFileSync(`client/maps/${id}.json`, 'utf8'));
+const id = process.argv[2]?.startsWith('--') ? 'dock' : process.argv[2] ?? 'dock', { solids: SOLIDS, grid } = MAPS[id], { models, scenery = [], dressed, materials = {} } = JSON.parse(readFileSync(`client/maps/${id}.json`, 'utf8'));
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
-const shots = arg('shots', 60000), limit = arg('limit', 0.25);
+const shots = arg('shots', 60000), limit = arg('limit', 0.25), where = process.argv.indexOf('--from'), [x0, x1, z0, z1] = where < 0 ? [-grid.x, grid.x, -grid.z, grid.z] : process.argv[where + 1].split(',').map(Number);
+const thin = Object.values(materials).map((m) => m.thin > 0);
 
 const pos = [], owner = [], names = [];
 for (const name of models.filter((m) => !scenery.includes(m))) {
@@ -17,7 +19,7 @@ for (const name of models.filter((m) => !scenery.includes(m))) {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
   for (const m of head.meshes) {
     if (m.uv) continue;
-    const at = 8 + n + m.at, u16 = new Uint16Array(buf, at, m.v * 8), idx = new Uint16Array(buf, at + m.v * 16, m.i); names.push(m.name);
+    const at = 8 + n + m.at, u16 = new Uint16Array(buf, at, m.v * 8), u8 = new Uint8Array(buf, at, m.v * 16), idx = new Uint16Array(buf, at + m.v * 16, m.i).filter((_, i, all) => !thin[u8[all[i - i % 3] * 16 + 6]]); names.push(m.name);
     for (const i of idx) for (let k = 0; k < 3; k++) pos.push(m.min[k] + u16[i * 8 + k] / 65535 * m.size[k]);
     for (let i = 0; i < idx.length; i += 3) owner.push(names.length - 1);
   }
@@ -31,13 +33,13 @@ let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483
 const ray = new THREE.Ray(), down = new THREE.Vector3(0, -1, 0), eyes = [];
 const up = new THREE.Vector3(0, 1, 0);
 const inside = (x, y, z) => SOLIDS.some((s) => {
-  if (s.kind === 'ramp') { const t = (x - s.x0) / (s.x1 - s.x0); return t > 0 && t < 1 && z > s.z0 && z < s.z1 && y > s.y0 && y < s.y0 + (s.y1 - s.y0) * t; }
+  if (s.kind === 'ramp') { const [u, v, a, b] = s.along ? [z, x, 'z', 'x'] : [x, z, 'x', 'z'], t = (u - s[`${a}0`]) / (s[`${a}1`] - s[`${a}0`]); return t > 0 && t < 1 && v > s[`${b}0`] && v < s[`${b}1`] && y > s.y0 && y < s.y0 + (s.y1 - s.y0) * t; }
   if (s.kind !== 'box') return false;
   const c = Math.cos(s.ry), n = Math.sin(s.ry), dx = x - s.x, dz = z - s.z;
   return Math.abs(dx * c - dz * n) < s.w / 2 && Math.abs(dx * n + dz * c) < s.d / 2 && y > s.y && y < s.y + s.h;
 });
 for (let tries = 0; eyes.length < 500 && tries < 20000; tries++) {        // every floor a player can stand on, with headroom
-  const x = (rnd() * 2 - 1) * grid.x, z = (rnd() * 2 - 1) * grid.z;
+  const x = (x0 + x1) / 2 + (rnd() * 2 - 1) * (x1 - x0) / 2, z = (z0 + z1) / 2 + (rnd() * 2 - 1) * (z1 - z0) / 2;
   for (let y = grid.top; y > 0.1;) {
     ray.origin.set(x, y, z); ray.direction.copy(down);
     const f = hit.raycastFirst(ray, THREE.DoubleSide); if (!f) break;

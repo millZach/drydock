@@ -2,7 +2,8 @@
 
     blender -b --factory-startup -P art/export.py -- dock container ...
 
-Each name is a module in art/ with build(); the result is public/models/<name>.bin:
+Each name is a module in art/ with build(); the result is public/models/<name>.bin. A module for another map than the dock
+says which: MAP = 'hilltown'. One that makes several models has build_<name>() for each, and is called <module>:<name>.
   u32 'DOCK', u32 header length, JSON header, then per mesh a block of 16-byte vertices and its u16 indices.
   vertex: u16 x3 position inside the mesh's bounds, u8 material, u8 uv axis | i16 x2 octahedral normal |
           u8 part, u8 wear, u8 grime, u8 openness (gear only: how much of the sky a point sees)
@@ -24,8 +25,9 @@ from mathutils.bvhtree import BVHTree
 
 ART = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-MODELS = ART.parent / 'public' / 'models'
-TABLE = json.loads((ART.parent / 'client' / 'maps' / 'dock.json').read_text(encoding='utf-8')) | json.loads((ART.parent / 'client' / 'materials.json').read_text(encoding='utf-8'))
+import maps  # noqa: E402
+
+TABLE = maps.table()
 NAMES = list(TABLE['materials']) + list(TABLE['gear'])                      # gear: things held or worn, with their own shader
 LIMIT = 65000
 
@@ -49,7 +51,7 @@ def mesh_arrays(ob, deps):
         a = np.empty(len(coll) * size, dtype); coll.foreach_get(name, a); return a.reshape(-1, size) if size > 1 else a
     vi = get(me.loops, 'vertex_index', 1, np.int32)
     co = get(me.vertices, 'co', 3)[vi][:, [0, 2, 1]] * (1, 1, -1)
-    no = get(me.corner_normals, 'vector', 3)[:, [0, 2, 1]] * (1, 1, -1)
+    no = get(me.attributes['own'].data, 'vector', 3).astype(float) if 'own' in me.attributes else get(me.corner_normals, 'vector', 3)[:, [0, 2, 1]] * (1, 1, -1)
     col = get(me.color_attributes['Col'].data, 'color', 4)
     axis = get(me.attributes['axis'].data, 'value', 1, np.int32)
     part = get(me.attributes['part'].data, 'value', 1, np.int32)
@@ -156,9 +158,12 @@ def person(dress, raw, binds, bodies, count, reach):
     return (*a, tri), b8
 
 
-def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None):
+def pack(co, no, axis, part, wear, grime, mat, sky, tri, uv=None, bones=None, step=None):
+    """step: round to this many metres, the same for all pieces of a thing, so that no light shows between them."""
     lo, hi = co.min(0), co.max(0)
     size = np.maximum(hi - lo, 1e-4)
+    if step:
+        lo, size = np.floor(lo / step) * step, np.full(3, 65535 * step)
     kinds = [('p', '<u2', 3), ('m', 'u1'), ('a', 'u1'), ('n', '<i2', 2), ('c', 'u1', 4)] + ([('t', '<u2', 2)] if uv is not None else []) + ([('b', 'u1', 8)] if bones is not None else [])
     v = np.zeros(len(co), dtype=kinds)
     if bones is not None:
@@ -185,7 +190,13 @@ def split(tri, centers, count):
 
 def export(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    extra = importlib.import_module(name).build() or {}
+    module, _, part = name.partition(':')
+    mod = importlib.import_module(module); build = getattr(mod, f'build_{part}' if part else 'build'); name = part or module
+    ours = hasattr(mod, 'MAP')
+    if ours:
+        NAMES[:] = maps.table(mod.MAP)['materials']
+        assert len(NAMES) <= 28, 'gear starts at 28'
+    extra = build() or {}
     binds, worn, dress = extra.pop('bind', {}), extra.pop('worn', {}), extra.pop('dress', None); fine = 0.5 if extra.pop('coarse', 0) else 0.22
     if extra.get('gear'):
         for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
@@ -199,6 +210,8 @@ def export(name):
             bodies[ob.name] = mesh_arrays(ob, deps); continue
         else:
             a, b8 = mesh_arrays(ob, deps), None
+            if ob.get('thin'):                                             # leaves and cloth: seen, and lit, from both sides
+                a = (*a[:-1], np.concatenate([a[-1], a[-1][:, ::-1]]))
         if extra.get('gear') and b8 is None:                                              # its crevice shading lives in the vertices
             a = (*a[:-2], openness(a[0], a[1], a[-1], extra['gear']), a[-1])
         jobs = [(ob if b8 is not None else ob.name, a, None)]
@@ -206,20 +219,21 @@ def export(name):
         if marks and (p := paint(marks, a)):
             jobs.append((ob.name + ' marks', *p))
         for label, a, uv in jobs:
+            step = 2.0 ** math.ceil(math.log2((np.ptp(a[0], 0).max() + 0.01) / 65534)) if ours else None
             for piece in split(a[-1], lambda t: a[0][t].mean(1), lambda t: len(np.unique(t))):
                 used, idx = np.unique(piece, return_inverse=True)
-                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used])
+                lo, size, v, t = pack(*[x[used] for x in a[:-1]], idx.reshape(-1, 3), None if uv is None else uv[used], None if b8 is None else b8[used], step)
                 vb, ib = v.tobytes(), t.astype('<u2').tobytes()
                 ib += b'\0' * (-len(ib) % 4)
-                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
+                meshes.append({'name': label, 'v': len(v), 'i': int(t.size), 'at': off, 'min': [float(x) if ours else round(float(x), 5) for x in lo], 'size': [float(x) if ours else round(float(x), 5) for x in size], **({'uv': 1} if uv is not None else {}), **({} if b8 is None else {'skin': 1})})
                 blobs += [vb, ib]; off += len(vb) + len(ib); total += len(t)
     head = json.dumps({'materials': NAMES, 'meshes': meshes, **extra}, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)
-    MODELS.mkdir(parents=True, exist_ok=True)
-    path = MODELS / f'{name}.bin'
+    path = maps.MODELS / f'{name}.bin'
     path.write_bytes(struct.pack('<4sI', b'DOCK', len(head)) + head + b''.join(blobs))
     print(f'{name}: {total} triangles, {len(meshes)} meshes, {path.stat().st_size / 1e6:.1f} MB')
 
 
-for n in sys.argv[sys.argv.index('--') + 1:]:
-    export(n)
+if __name__ == '__main__':
+    for n in sys.argv[sys.argv.index('--') + 1:]:
+        export(n)

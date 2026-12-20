@@ -215,10 +215,10 @@ export class Game {
     const p = this.p, s = this.sound;
     if (ev.shot) this.fired(ev.shot, ev.kick);
     this.work(was, p);
-    if (ev.land) { this.dipV -= Math.min(1.6, ev.land * 0.16); s.play(ev.land > 8 ? 'landHard' : 'land', { gain: Math.min(0.7, ev.land * 0.07) }); }
-    if (ev.slide) s.play('land', { gain: 0.5, rate: 0.7 });
+    if (ev.land) { this.dipV -= Math.min(1.6, ev.land * 0.16); s.foot(ev.land > 8 ? 'fall' : 'land', this.under(p), { gain: Math.min(0.7, ev.land * 0.07) }); }
+    if (ev.slide) s.foot('land', this.under(p), { gain: 0.5, rate: 0.7 });
     const v = Math.hypot(p.vx, p.vz);
-    if (p.ground && v > 1 && !p.slideT) { this.stride += v * DT; if (this.stride > 2.2) { this.stride = 0; s.play('step', { gain: p.crouch ? 0.08 : p.sprint ? 0.32 : 0.2 }); } }
+    if (p.ground && v > 1 && !p.slideT) { this.stride += v * DT; if (this.stride > 2.2) { this.stride = 0; s.foot('step', this.under(p), { gain: p.crouch ? 0.08 : p.sprint ? 0.32 : 0.2 }); } }
   }
 
   fired(shot, flung) {
@@ -288,12 +288,15 @@ export class Game {
     this.view.render(dt, !p.dead && p.ads < 0.85);
   }
 
+  /** What somebody stands on. */
+  under({ x, y, z }) { return this.world.raycast(x, y + 0.3, z, 0, -1, 0, 0.8)?.solid.mat; }
+
   /** Somebody's footsteps. Returns how far into the next one they are. */
   steps(a, b, stride) {
     if (!a || !b || b.dead || !b.ground) return stride;
     const d = Math.hypot(b.x - a.x, b.z - a.z);
     if (d > 1 || (stride += d) <= 2.2) return stride;
-    this.sound.play('step', { at: [b.x, b.y, b.z], gain: b.eye < 1.3 ? 0.15 : 0.9, near: 2.5 }); return 0;
+    this.sound.foot('step', this.under(b), { at: [b.x, b.y, b.z], gain: b.eye < 1.3 ? 0.15 : 0.9, near: 2.5 }); return 0;
   }
 
   /** Everybody in this fight, best first: kills, deaths, headshots, and assists where somebody could have helped. */

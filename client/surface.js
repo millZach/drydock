@@ -11,15 +11,15 @@ export const MOST = 28;
 export const maps = { colorMap: { value: null }, shapeMap: { value: null }, table: { value: null }, noise3: { value: null }, atlas: { value: null } };
 
 function makeTable({ sets, materials, means }) {
-  const names = Object.keys(sets), all = Object.values(materials), rows = MOST + names.length, px = new Float32Array(rows * 16), c = new THREE.Color();
+  const names = Object.keys(sets), all = Object.values(materials), rows = MOST + names.length, W = 5 * 4, px = new Float32Array(rows * W), c = new THREE.Color();
   if (all.length > MOST) throw new Error(`${all.length} materials, and a map can have ${MOST}`);
   all.forEach((m, i) => {
     const base = names.indexOf(m.base), under = names.indexOf(m.under);
     c.set(m.tint);
-    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under]], i * 16);
+    px.set([c.r, c.g, c.b, m.keep, m.rust, m.wear ?? 0, m.streak ?? 0, m.rough ?? -1, m.metal, m.wet ?? 0, m.tide ?? 0, means[m.base].rough, base, under, 1 / sets[m.base], 1 / sets[m.under], m.thin ?? 0, m.glow ?? 0, m.roam ?? 0], i * W);
   });
-  names.forEach((s, i) => px.set(means[s].mean, (MOST + i) * 16));     // average colour of each scan, below the materials
-  const t = new THREE.DataTexture(px, 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
+  names.forEach((s, i) => px.set(means[s].mean, (MOST + i) * W));     // average colour of each scan, below the materials
+  const t = new THREE.DataTexture(px, W / 4, rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
   return t;
 }
 
@@ -132,8 +132,9 @@ varying vec2 vCell; uniform sampler2D atlas;
 ${LIGHT_GLSL}
 `;
 const SURFACE = /* glsl */`
-  vec4 m0 = texelFetch(table, ivec2(0, vKind.x), 0), m1 = texelFetch(table, ivec2(1, vKind.x), 0), m2 = texelFetch(table, ivec2(2, vKind.x), 0), m3 = texelFetch(table, ivec2(3, vKind.x), 0);
+  vec4 m0 = texelFetch(table, ivec2(0, vKind.x), 0), m1 = texelFetch(table, ivec2(1, vKind.x), 0), m2 = texelFetch(table, ivec2(2, vKind.x), 0), m3 = texelFetch(table, ivec2(3, vKind.x), 0), m4 = texelFetch(table, ivec2(4, vKind.x), 0);
   vec3 geoWorld = normalize(vGeo), own = normalize(vOwn);
+  if (m4.x > 0.0 && dot(geoWorld, cameraPosition - vWorld) < 0.0) { geoWorld = -geoWorld; own = -own; }      // leaves and cloth are drawn from both sides
   vec2 uv = vKind.y == 0 ? vLocal.zy : vKind.y == 1 ? vLocal.xz : vLocal.xy;
   uv += fract(float(vKind.z) * vec2(0.618034, 0.754878)) * 7.0; uv.y = -uv.y;
   vec3 ua = vec3(uv * m3.z, m3.x), ub = vec3(uv * m3.w, m3.y);
@@ -145,10 +146,16 @@ const SURFACE = /* glsl */`
   la = mix(la, 1.0, smoothstep(4.0, 6.2, lod)); ca = mix(ca, ma, smoothstep(4.5, 7.0, lod) * 0.8);
 
   // noise lives in the thing's own space, so it stays put when the thing moves
-  vec2 nBig = texture(noise3, vLocal / 9.0).rg, nMid = texture(noise3, vLocal / 2.3 + 0.37).rg, nFine = texture(noise3, vLocal / 0.55 + 0.71).rg;
+  vec3 here = vLocal, fall = vLocal;
+  if (m4.z > 0.0) {                                              // long plain walls: cut the noise at a slant, or it comes back every 2.3 m
+    vec3 own3 = fract(float(vKind.z) * vec3(0.618034, 0.754878, 0.569840)) * 9.0;
+    here = mat3(0.73118, -0.58156, -0.3566, 0.4141, 0.79378, -0.44547, 0.54213, 0.17804, 0.82122) * vLocal + own3;
+    fall = vec3(dot(vLocal.xz, vec2(0.829, 0.559)), vLocal.y, dot(vLocal.xz, vec2(-0.559, 0.829))) + own3;
+  }
+  vec2 nBig = texture(noise3, here / 9.0).rg, nMid = texture(noise3, here / 2.3 + 0.37).rg, nFine = texture(noise3, here / 0.55 + 0.71).rg;
   float n = nBig.r * 0.35 + nMid.g * 0.45 + nFine.r * 0.35 - 0.075;
   float side = 1.0 - abs(own.y), grime = vAge.y, wear = vAge.x;
-  float run = texture(noise3, vec3(vLocal.x, vLocal.y * 0.055, vLocal.z) / 1.5).g * 0.65 + texture(noise3, vec3(vLocal.x, vLocal.y * 0.04, vLocal.z) / 0.42 + 0.2).r * 0.35;
+  float run = texture(noise3, vec3(fall.x, fall.y * 0.055, fall.z) / 1.5).g * 0.65 + texture(noise3, vec3(fall.x, fall.y * 0.04, fall.z) / 0.42 + 0.2).r * 0.35;
   float age = m1.x * (0.3 + 1.15 * grime) + wear * m1.y * (0.35 + 0.9 * nMid.r) + side * m1.z * (run - 0.46) * 1.5;
   float edge = n + age + (la - 1.0) * 0.1 - 0.94;
   float gone = clamp(edge * 14.0, 0.0, 1.0);                    // top layer worn through
@@ -203,6 +210,12 @@ const NORMAL = /* glsl */`
   normal = normalize(normal + (viewMatrix * vec4(clamp(lift, -0.6, 0.6), 0.0)).xyz * (1.0 - pool));
 `;
 
+/** The sun through a leaf or a sheet, seen from its other side. */
+const THROUGH = /* glsl */`
+  float behind = m4.x * dot(-geoWorld, sunDir);
+  if (behind > 0.0) reflectedLight.directDiffuse += behind * sunColor * sunVisible(vWorld, -geoWorld) * RECIPROCAL_PI * diffuseColor.rgb * (0.35 + diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.02)));
+`;
+
 export function surfaceMaterial({ decal = false, ao = true } = {}) {
   const m = new THREE.MeshStandardMaterial({ transparent: decal, depthWrite: !decal, polygonOffset: decal, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   if (decal) m.defines = { ...m.defines, DECAL: '' };
@@ -224,7 +237,9 @@ export function surfaceMaterial({ decal = false, ao = true } = {}) {
       .replace('#include <map_fragment>', SURFACE)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-      .replace('#include <normal_fragment_maps>', NORMAL), { ao });
+      .replace('#include <normal_fragment_maps>', NORMAL)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += m0.rgb * m4.y;')
+      .replace('#include <lights_fragment_end>', `${THROUGH}#include <lights_fragment_end>`), { ao });
   };
   m.customProgramCacheKey = () => `surface${decal ? 1 : 0}${ao ? 1 : 0}`;
   return m;

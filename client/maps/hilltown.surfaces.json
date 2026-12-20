@@ -1,0 +1,102 @@
+{
+ "_about": "Written by art/pack.py",
+ "sets": {
+  "clay_plaster": {
+   "mean": [
+    0.1688,
+    0.0984,
+    0.045
+   ],
+   "rough": 0.923
+  },
+  "plastered_stone_wall": {
+   "mean": [
+    0.0557,
+    0.0507,
+    0.0376
+   ],
+   "rough": 0.89
+  },
+  "white_rough_plaster": {
+   "mean": [
+    0.4384,
+    0.4339,
+    0.4025
+   ],
+   "rough": 0.52
+  },
+  "white_plaster_02": {
+   "mean": [
+    0.2177,
+    0.1976,
+    0.1602
+   ],
+   "rough": 0.907
+  },
+  "rock_boulder_dry": {
+   "mean": [
+    0.3823,
+    0.3243,
+    0.2607
+   ],
+   "rough": 0.633
+  },
+  "concrete_floor_02": {
+   "mean": [
+    0.1825,
+    0.1548,
+    0.1056
+   ],
+   "rough": 0.517
+  },
+  "red_plaster_weathered": {
+   "mean": [
+    0.2879,
+    0.133,
+    0.0819
+   ],
+   "rough": 0.845
+  },
+  "rough_wood": {
+   "mean": [
+    0.1336,
+    0.1126,
+    0.0885
+   ],
+   "rough": 0.51
+  },
+  "green_metal_rust": {
+   "mean": [
+    0.0466,
+    0.0679,
+    0.0319
+   ],
+   "rough": 0.504
+  },
+  "rust_coarse_01": {
+   "mean": [
+    0.1243,
+    0.0422,
+    0.015
+   ],
+   "rough": 0.777
+  },
+  "rough_linen": {
+   "mean": [
+    0.2483,
+    0.3534,
+    0.5264
+   ],
+   "rough": 0.659
+  }
+ },
+ "sky": {
+  "turn": -0.21973,
+  "rows": 0.50390625,
+  "horizon": [
+   0.9543,
+   0.7093,
+   0.5817
+  ]
+ }
+}
