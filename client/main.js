@@ -27,16 +27,19 @@ let late = null;                       // both are in it, but one of them is sti
 const asked = MAPS[new URLSearchParams(location.search).get('map')], first = asked ?? MAPS.dock, OPEN = Object.values(MAPS).filter((m) => m.open !== false && (!asked || asked.open === false || m === asked));
 const places = {}, worlds = {}, placeOf = (id) => (places[id] ??= new Place(MAPS[id], view.full, tell)), worldOf = (id) => (worlds[id] ??= new World(MAPS[id]));
 let ground = first.id, want = null, trip = 0;      // where to practise; what the host of a private match asks for, null for any; which journey this is
+let ahead = first.id, chosen = null;   // the map behind the loading bar; the one to show behind the menu as soon as it is here
 /** What a match can be on: nobody has to wait for a map. */
 const have = () => OPEN.filter((m) => places[m.id]?.ready).map((m) => m.id);
 
-/** Another map is there: whoever could meet this player wants to know. */
-function tell() { const m = { t: 'maps', maps: have() }; if (place === 'queue') net.lobby.send(m); net.send(m); }
+/** Another map is there: whoever could meet this player wants to know, and so does somebody who has just chosen it. */
+function tell() { const m = { t: 'maps', maps: have() }; if (place === 'queue') net.lobby.send(m); net.send(m); if (chosen) peek(chosen); }
+/** The menu stands in front of the map you choose. */
+function peek(id) { chosen = id; const p = placeOf(id); if (!p.ready) p.load().catch(() => {}); else if (game.mode === 'idle') travel(id); }
 
-/** To another map: its rules at once, its picture as soon as the graphics card has it. */
+/** To another map: its rules at once, its picture and its sound as soon as the graphics card has it. */
 function travel(id) {
-  if (game.world.map.id !== id) game.enter(worldOf(id));
-  view.show(placeOf(id)).catch((e) => { console.error(e); stop(`${MAPS[id].name} did not load (${e.message}). Reload the page.`); });
+  const p = placeOf(id); chosen = null; if (game.world.map.id !== id) game.enter(worldOf(id));
+  view.show(p).then(() => { if (view.place === p) sound.enter(p.look.sounds, (f) => p.file(f)); }).catch((e) => { console.error(e); stop(`${MAPS[id].name} did not load (${e.message}). Reload the page.`); });
 }
 
 /** Every open map, while nobody would notice. */
@@ -78,7 +81,7 @@ function quit() { net.leave(); foundAt = 0; if (place !== 'lobby') net.lobby.sen
 function toLobby() { trip++; quit(); game.idle(); show('home'); }
 /** Practice, once that map is there: only a player who asks for one that is still on its way waits. */
 async function practice(id = ground) {
-  const mine = ++trip, p = placeOf(id);
+  const mine = ++trip, p = placeOf(id); ahead = id;
   if (!p.ready) {
     $('loading-text').textContent = `Loading ${p.map.name}`; show('loading');
     try { await p.load(); } catch (e) { console.error(e); if (mine === trip) { toLobby(); stop(`${p.map.name} did not load (${e.message}). Try again.`); } return; }
@@ -170,14 +173,14 @@ click('friend', () => {
   show('friend');
 });
 click('copy', async () => { try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { $('link').select(); $('copy').textContent = 'Press Ctrl+C to copy'; } });
-click('friend-range', () => practice());
+click('friend-range', () => practice(want ?? ground));
 click('range', () => practice());
 for (const id of ['range-map', 'friend-map']) $(id).hidden = OPEN.length < 2;
 const next = (list, v) => list[(list.indexOf(v) + 1) % list.length], label = () => { $('range-map').lastChild.textContent = MAPS[ground].name; $('friend-map').lastChild.textContent = MAPS[want]?.name ?? 'Any'; }; label();
-click('range-map', () => { ground = next(OPEN.map((m) => m.id), ground); label(); if (placeOf(ground).ready) travel(ground); });
-click('friend-map', () => { want = next([null, ...OPEN.map((m) => m.id)], want); label(); net.send({ t: 'map', map: want }); });
+click('range-map', () => { ground = next(OPEN.map((m) => m.id), ground); label(); peek(ground); });
+click('friend-map', () => { want = next([null, ...OPEN.map((m) => m.id)], want); label(); net.send({ t: 'map', map: want }); chosen = null; if (want) peek(want); });
 click('resume', play);
-click('again', () => { if (game.mode === 'practice') return practice(); net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
+click('again', () => { if (game.mode === 'practice') return practice(game.world.map.id); net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = `Waiting for ${rival}…`; });
 click('settings-back', () => { save(); show(backTo); });
 for (const b of document.querySelectorAll('.to-settings')) b.addEventListener('click', () => { backTo = screen; show('settings'); });
 for (const b of document.querySelectorAll('.to-lobby')) b.addEventListener('click', toLobby);
@@ -225,7 +228,7 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
   input.poll();
   if (screen !== null && input.device === 'pad') padMenu(dt);
-  if (screen === 'loading') $('loaded').style.width = `${placeOf(ground).part * 100}%`;
+  if (screen === 'loading') $('loaded').style.width = `${placeOf(ahead).part * 100}%`;
   if (game.mode === 'practice') {
     if (foundAt) { hud.note(OPEN.length > 1 ? game.world.map.name : '', 0.1); hud.banner(`Opponent found: ${foundName}. ${Math.max(1, Math.ceil((foundAt - now) / 1000))}`, 0.3); }
     else if (place === 'queue' || place === 'joining') { const s = Math.floor((now - since) / 1000); hud.note(`Looking for an opponent, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Practice until then.`, 0.3); }

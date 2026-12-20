@@ -1,20 +1,13 @@
 // Plays with a controller. The controller is simulated at the browser's gamepad interface, so this
 // proves the game's side of it; the feel and a real pad still need a person.
-import { calm, check, done, get, player, problems, shot, until, walk } from './lib.mjs';
+import { calm, check, done, get, pad, player, problems, shot, until, walk } from './lib.mjs';
 
 try {
-  const a = await player('Pad');
-  await get(a, () => {
-    window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-    navigator.getGamepads = () => [window.pad];
-    window.press = (i, on) => { window.pad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; };
-  });
-  const press = (i, on) => get(a, ([i, on]) => press(i, on), [i, on]), stick = (...v) => get(a, (v) => { window.pad.axes = v; }, v);
-  const tap = async (i, seen) => { await press(i, true); await until(a, seen); await press(i, false); };
+  const a = await player('Pad'), { press, stick, tap } = await pad(a);
 
   // menu: from Find match down to Practice range, then A
   await get(a, () => document.getElementById('find').focus());
-  for (const id of ['friend', 'range']) { await tap(13, `document.activeElement.id === '${id}'`); await until(a, () => !drydock.input.padOn[13]); }
+  for (const id of ['friend', 'range']) await tap(13, (id) => document.activeElement.id === id, id);
   await shot(a, '30-pad-menu');
   await tap(0, () => drydock.screen === null && drydock.game.mode === 'practice');
   check(true, 'the menu works with the d-pad and A'); await calm(a);
