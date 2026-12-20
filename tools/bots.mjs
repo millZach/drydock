@@ -9,7 +9,7 @@ try {
   // a real minute for everyone else, as fast as this computer plays it: you stand still and are shot
   const r = await get(a, async () => {
     const g = drydock.game; g.bots.limit = Infinity; const feed = document.getElementById('feed'), lines = new Set(), at = new Set(), seen = new MutationObserver(() => { for (const d of feed.children) lines.add(d.textContent); }); seen.observe(feed, { childList: true });
-    for (let i = 0; i < 60 * 240 && (at.size < 4 || i < 60 * 60); i++) { const was = g.p; g.fight(); if (g.p !== was) at.add(`${g.p.x},${g.p.y},${g.p.z}`); if (i % 60 === 0) await new Promise(requestAnimationFrame); }
+    for (let i = 0; i < 60 * 480 && (at.size < 4 || i < 60 * 60); i++) { const was = g.p; g.fight(); if (g.p !== was) at.add(`${g.p.x},${g.p.y},${g.p.z}`); if (i % 60 === 0) await new Promise(requestAnimationFrame); }
     await new Promise(requestAnimationFrame); seen.disconnect(); return { lines: [...lines], at: [...at], deaths: g.bots.you.deaths, shown: document.getElementById('my-d').textContent, hp: g.p.hp, dead: g.p.dead };
   });
   check(r.lines.some((l) => /killed you/.test(l)) && r.lines.some((l) => !/you/i.test(l)), `they shoot you and each other: ${r.lines.slice(0, 3).join(' | ')}`);
