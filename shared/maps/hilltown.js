@@ -1,0 +1,167 @@
+// Hill Town: white houses stacked up a steep hillside, 72 x 50 m and five terraces of 3 m, from the harbour square (y = 0) to the
+// church terrace (y = 12) with the belfry above it. The layout is data, like the dock's: see build.js.
+//
+// Axes: x runs along the hill (a start at either side), z across it: the sea is at z = 25, the church at z = -25. y up.
+// Left and right are mirror images, so everything off the middle is written once, for x > 0.
+//
+// Walls stand on whole metres, because people are looked for at the half metres between them (nav.js).
+
+import { layout } from './build.js';
+import ways from './hilltown.ways.json' with { type: 'json' };
+
+const { solids, box, block, ramp, climb, mesh, mirror } = layout();
+
+const T = 0.3;                                       // thickness of a wall you can be on both sides of
+const roofs = [];                                    // where nobody comes back to life: on or in a building
+export const BELFRY = 16.5;
+
+/** A piece of terrace: stone to just below its top, and paved. */
+const ground = (x0, x1, z0, z1, y) => { block(x0, x1, z0, z1, 0, y - 0.2, 'stone'); block(x0, x1, z0, z1, y - 0.2, y, 'paving'); };
+/** A house nobody can enter: plaster with a flat roof to walk on. */
+const house = (x0, x1, z0, z1, y0, y1) => { block(x0, x1, z0, z1, y0, y1 - 0.25, 'plaster'); block(x0, x1, z0, z1, y1 - 0.25, y1, 'roof'); roofs.push([x0, x1, z0, z1]); };
+const kerb = (x0, x1, z0, z1, y, h = 0.45) => block(x0, x1, z0, z1, y, y + h, 'parapet');
+
+/**
+ * A wall with openings, its middle on the line from a to b (`across`: along z, at x = at). An opening is
+ * [where its middle is, width, underside, top], the heights above y0.
+ */
+function wall(across, at, a, b, y0, y1, openings = [], mat = 'plaster') {
+  const put = (p, q, lo, hi) => { if (q - p > 1e-6 && hi - lo > 1e-6) across ? block(at - T / 2, at + T / 2, p, q, lo, hi, mat) : block(p, q, at - T / 2, at + T / 2, lo, hi, mat); };
+  let from = a;
+  for (const [mid, width, sill, top] of openings.slice().sort((p, q) => p[0] - q[0])) {
+    put(from, mid - width / 2, y0, y1); put(mid - width / 2, mid + width / 2, y0, y0 + sill); put(mid - width / 2, mid + width / 2, y0 + top, y1); from = mid + width / 2;
+  }
+  put(from, b, y0, y1);
+}
+const DOOR = 2.2, SILL = 1, HEAD = 2.1;
+const door = (mid, width = 1.2) => [mid, width, 0, DOOR], pane = (mid, width = 1.2) => [mid, width, SILL, HEAD];
+
+/** A wooden fishing boat on two chocks, pointed at both ends. */
+function boat(x, y, z, ry, l = 5.6, w = 2, h = 0.95) {
+  const c = Math.cos(ry), n = Math.sin(ry), up = y + 0.2, plan = [[-1, 0], [-0.62, 0.36], [0, 0.5], [0.62, 0.36], [1, 0], [0.62, -0.36], [0, -0.5], [-0.62, -0.36]];
+  const ring = (k, g, t) => plan.map(([a, b]) => { const p = a * l / 2 * k, q = b * w * g; return [x + p * c + q * n, up + t + Math.abs(a) ** 3 * t * 0.25, z - p * n + q * c]; });
+  const low = ring(0.82, 0.55, 0), top = ring(1, 1, h), tris = [], N = plan.length;
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; tris.push(low[i], low[j], top[j], low[i], top[j], top[i]); }
+  for (let i = 1; i + 1 < N; i++) tris.push(top[0], top[i], top[i + 1], low[0], low[i + 1], low[i]);
+  mesh(tris, 'boat');
+  for (const s of [-1, 1]) box(x + s * c * l * 0.25, y, z - s * n * l * 0.25, 0.3, 0.3, 1.3, 'timber', ry);
+}
+
+// ---- what the town stands on
+block(-37, 37, -26, 25, -1, 0, 'quay');
+ground(-4, 4, 5, 14, 3); ground(-4, 4, -4, 5, 6); ground(-4, 4, -13, -4, 9); block(-2, 2, -25, -13, 0, 11.8, 'stone'); block(-2, 2, -25, -13, 11.8, 12, 'paving');
+mirror(() => {
+  ground(4, 12, 6, 9, 3); ground(12, 16, 6, 14, 3); ground(16, 25, 2, 11, 3); ground(25, 36, 4, 12, 3);
+  ground(4, 16, -4, 6, 6); ground(16, 17, 2, 8, 6); ground(16, 25, -1, 2, 6); ground(25, 36, -6, 4, 6); ground(26, 29, 4, 6, 6);
+  ground(4, 16, -12, -4, 9); ground(16, 25, -12, -1, 9); ground(25, 36, -14, -6, 9);
+  ground(2, 25, -25, -12, 12); ground(25, 36, -25, -14, 12); ground(23, 26, -12, -10, 12);
+});
+
+// ---- the long stair, from the harbour square to the belfry's gate, four flights on one line
+climb(-2, 2, 19, 14, 0, 3, 'steps');
+climb(-2, 2, 10, 5, 3, 6, 'steps');
+climb(-2, 2, 1, -4, 6, 9, 'steps');
+climb(-2, 2, -8, -13, 9, 12, 'steps');
+
+// ---- the other ways up, none in sight of the next
+mirror(() => {
+  climb(25, 28, 17, 12, 0, 3, 'steps');                // harbour to the first street, at the outer end
+  ramp(34, 29, 4, 6, 3, 6, 'steps');                   // along the wall, up to the market street
+  climb(13, 16, 1, -4, 6, 9, 'steps');                 // an alley between the houses on the market street
+  climb(33, 36, -1, -6, 6, 9, 'steps');                // the back way, at the edge of town
+  ramp(18, 23, -12, -10, 9, 12, 'steps');              // along the garden wall
+  climb(26, 29, -9, -14, 9, 12, 'steps');
+});
+
+// ---- houses nobody can enter. A one-storey roof lies level with the terrace above it, and is walked on
+mirror(() => {
+  house(4, 12, 9, 14, 0, 6);                           // over the harbour square
+  house(16, 25, 11, 15, 0, 6);
+  house(2, 13, -4, 0, 6, 9); house(8, 13, 0, 2, 6, 9);  // along the market street, one room built out into it
+  house(4, 12, -9, -4, 9, 12);
+  house(17, 21, -5, -1, 9, 12);                        // in the garden
+  house(7, 14, -17, -12, 12, 15);                      // beside the belfry
+  house(17, 24, -25, -19, 12, 15);
+});
+/** The edge of town: houses too tall for anybody to get onto. Each hides a start from the rest of the map. */
+const tall = (x0, x1, z0, z1, y0, y1) => block(x0, x1, z0, z1, y0, y1, 'plaster');
+mirror(() => {
+  tall(30, 33, 16, 23, 0, 10.5); tall(31, 36, 8, 12, 3, 13); tall(29, 33, -4, 2, 6, 16); tall(31, 36, -14, -10, 9, 19); tall(29, 33, -21, -16, 12, 20);
+});
+
+// ---- the boathouse on the quay: in from the square, out at the far corner or to the alley behind
+mirror(() => {
+  wall(true, 15, 17 - T / 2, 23 + T / 2, 0, 2.75, [door(18.5, 1.6), pane(21, 1.6)]); wall(true, 22, 17 - T / 2, 23 + T / 2, 0, 2.75, [door(21.5, 1.6), pane(18.8, 1.4)]);
+  wall(false, 17, 15 + T / 2, 22 - T / 2, 0, 2.75, [door(19.5)]); wall(false, 23, 15 + T / 2, 22 - T / 2, 0, 2.75, [pane(17), pane(20)]);
+  block(15 - T / 2, 22 + T / 2, 17 - T / 2, 23 + T / 2, 2.75, 3, 'roof'); roofs.push([15, 22, 17, 23]);
+  block(17.5, 20.5, 19.6, 20.8, 0, 1.15, 'crate');
+});
+
+// ---- the tall house between the first street and the market street: a door on each, and its own stair inside
+mirror(() => {
+  wall(true, 17, 2 - T / 2, 8 + T / 2, 3, 5.75); wall(true, 25, 2 - T / 2, 8 + T / 2, 3, 5.75, [door(6.5)]);
+  wall(false, 2, 17 + T / 2, 25 - T / 2, 3, 5.75); wall(false, 8, 17 + T / 2, 25 - T / 2, 3, 5.75, [pane(18.5), door(20.5), pane(23)]);
+  const z = 3.85, lo = 2 + T / 2, hi = 8 - T / 2, l = 17 + T / 2, r = 25 - T / 2;
+  ramp(18, 23, lo, z, 3, 6, 'steps');
+  block(l - T, r + T, z, hi + T, 5.75, 6, 'timber'); block(l - T, 19.3, lo - T, z, 5.75, 6, 'timber'); block(23, r + T, lo - T, z, 5.75, 6, 'timber'); block(19.3, 23, lo - T, lo, 5.75, 6, 'timber');
+  wall(true, 17, 2 - T / 2, 8 + T / 2, 6, 8.75, [pane(3), door(5.5)]); wall(true, 25, 2 - T / 2, 8 + T / 2, 6, 8.75, [door(3.5), pane(6)]);
+  wall(false, 2, l, r, 6, 8.75, [pane(18.5)]); wall(false, 8, l, r, 6, 8.75, [pane(18.5), pane(21), pane(23.5)]);
+  block(l - T, r + T, lo - T, hi + T, 8.75, 9, 'roof'); roofs.push([17, 25, 2, 8]);
+});
+
+// ---- the belfry: it stands over the top of the long stair, is open to all sides, and is reached over the roofs on either side
+block(-2.5, 2.5, -18, -13, 14.7, BELFRY, 'plaster');
+mirror(() => {
+  block(1.5, 2.5, -18, -13, 12, 14.7, 'plaster');
+  for (const z of [-18, -13.7]) block(1.8, 2.5, z, z + 0.7, BELFRY, 19.7, 'plaster');
+  ramp(7, 2.5, -16.5, -14.5, 15, BELFRY, 'steps');
+  ramp(14, 9, -19, -17, 12, 15, 'steps'); block(7, 9, -19, -17, 12, 15, 'stone');
+});
+kerb(-1.8, 1.8, -13.3, -13, BELFRY);
+{
+  const r = 2.75, y = 20.1, c = [[-r, y, -15.5 + r], [r, y, -15.5 + r], [r, y, -15.5 - r], [-r, y, -15.5 - r]], top = [0, y + 4.4, -15.5];
+  block(-r, r, -15.5 - r, -15.5 + r, 19.7, y, 'stone');
+  mesh([...c.flatMap((p, i) => [p, c[(i + 1) % 4], top]), c[0], c[2], c[1], c[0], c[3], c[2]], 'tile');       // too steep to stand on
+}
+box(0, 18.75, -15.5, 0.9, 0.95, 0.9, 'bell');
+
+// ---- the church, seen from its square
+block(-7, 7, -25, -22, 12, 21, 'church');
+
+// ---- cover
+box(0, 0, 22, 2.2, 0.9, 2.2, 'stone', Math.PI / 4);
+mirror(() => {
+  boat(8.5, 0, 20.5, 0.5); box(12.8, 0, 15.2, 1.3, 1.15, 1.3, 'crate', 0.2); block(12, 14, 23, 25, 0, 2.1, 'crate');
+  boat(26, 0, 21.5, 1.3); box(23.4, 0, 18.6, 1.2, 1.15, 1.2, 'crate');
+  box(14.2, 3, 10, 1.4, 0.8, 1.4, 'planter'); box(22.5, 3, 10.6, 1.6, 1, 0.7, 'planter');
+  box(7.5, 6, 3, 3.2, 1.1, 1.2, 'stall'); box(12.2, 6, 4.6, 1.2, 1.15, 1.2, 'crate');
+  block(10, 12, 11, 13, 6, 8.2, 'plaster'); block(20, 22, 12, 14, 6, 8.2, 'plaster');
+  box(5.4, 9, -1.4, 0.8, 1.5, 0.8, 'plaster'); box(10.5, 12, -6.5, 0.8, 1.5, 0.8, 'plaster'); box(22, 9, 5, 0.8, 1.5, 0.8, 'plaster');
+  box(22.5, 9, -7, 1.5, 0.8, 1.5, 'planter'); box(24.8, 9, -8, 0.4, 1.1, 4, 'stone');
+  box(15.5, 12, -19, 1.5, 0.8, 1.5, 'planter'); box(5, 12, -20.4, 1.5, 0.8, 1.5, 'planter'); box(26, 12, -18, 1.4, 1.1, 2.4, 'stone');
+});
+
+// ---- the edges. Nobody gets past them at any height: the unseen part stands a finger's breadth behind the wall below it
+block(-37, 37, 25, 26, -1, 45, 'bound');
+block(-37, 37, -26, -25.01, 12, 45, 'bound'); block(-7, 7, -25, -22.01, 21, 45, 'bound');
+mirror(() => {
+  for (const [z0, z1, y] of [[12, 25, 10], [4, 12, 13], [-6, 4, 16], [-14, -6, 19], [-25, -14, 20]]) block(36, 37, z0, z1, 0, y, 'plaster');
+  block(7, 37, -26, -25, 0, 20, 'plaster');
+  block(36.01, 37, -26, 25, 10, 45, 'bound');
+});
+
+const LEVELS = [0, 3, 6, 9, 12];
+/** Where a match starts, per side: in a yard at the edge of town, one on every terrace. yaw 0 looks along -z, up the hill. */
+const start = (sx) => [
+  [34.5, 0, 18.5], [33.5, 3, 7.5], [34.5, 6, 0.5], [29.5, 9, -12.5], [34.5, 12, -19.5],
+].map(([x, y, z]) => ({ x: x * sx, y, z, yaw: sx * Math.PI / 2 }));
+
+export default {
+  id: 'hilltown', name: 'Hill Town', open: false, solids, ways,
+  spawns: [start(1), start(-1)],
+  grid: { x: 35.5, z: 24.5, top: 19 },
+  /** In a street, a yard or a square: not on a stair, a roof or in a house, and not in the middle, where everybody looks. */
+  rest: (n) => LEVELS.some((y) => Math.abs(n.y - y) < 0.05) && Math.abs(n.x) > 4 && !roofs.some(([x0, x1, z0, z1]) => Math.abs(n.x) > x0 && Math.abs(n.x) < x1 && n.z > z0 && n.z < z1),
+  leaps: 2.5,
+  high: 7,
+};

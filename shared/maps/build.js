@@ -6,8 +6,12 @@
 //   grid         { x, z, top }: people walk inside -x..x, -z..z (each a whole number and a half), and no floor is above top
 //   rest(n)      may somebody come back to life at this walkable place { x, y, z }?
 //   leaps        above this height bots also look for jumps from one roof to the next
+//   high         a bot that wants to be up high goes above this; 4 unless the map says otherwise
 //   ways         what tools/nav.mjs saved for it, or null while it is being drawn
 export const quad = (a, b, c, d) => [a, b, c, a, c, d];
+
+/** The same triangles wound the other way round. */
+const swap = (tris) => tris.map((_, i) => tris[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]);
 
 export function layout() {
   const solids = [];
@@ -15,9 +19,15 @@ export function layout() {
   function box(x, y, z, w, h, d, mat, ry = 0) {
     solids.push({ kind: 'box', x, y, z, w, h, d, mat, ry });
   }
+  /** The same box by where it begins and ends. */
+  const block = (x0, x1, z0, z1, y0, y1, mat) => box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, mat);
   /** Solid wedge climbing along x from (x0, y0) to (x1, y1). */
   function ramp(x0, x1, z0, z1, y0, y1, mat) {
     solids.push({ kind: 'ramp', x0, x1, z0, z1, y0, y1, mat });
+  }
+  /** The same along z, from (z0, y0) to (z1, y1): it has `along: 'z'`. */
+  function climb(x0, x1, z0, z1, y0, y1, mat) {
+    solids.push({ kind: 'ramp', along: 'z', x0, x1, z0, z1, y0, y1, mat });
   }
   /** Any closed shape, as triangles wound counter-clockwise seen from outside. */
   function mesh(tris, mat) { solids.push({ kind: 'mesh', tris, mat }); }
@@ -28,10 +38,20 @@ export function layout() {
     for (const s of solids.slice(from)) {
       if (s.kind === 'box') solids.push({ ...s, x: -s.x, z: -s.z });
       else if (s.kind === 'mesh') solids.push({ ...s, tris: s.tris.map(([x, y, z]) => [-x, y, -z]) });
-      else solids.push({ ...s, x0: -s.x0, x1: -s.x1, z0: -s.z1, z1: -s.z0 });
+      else solids.push(s.along ? { ...s, x0: -s.x1, x1: -s.x0, z0: -s.z0, z1: -s.z1 } : { ...s, x0: -s.x0, x1: -s.x1, z0: -s.z1, z1: -s.z0 });
     }
   }
-  return { solids, box, ramp, mesh, pair };
+  /** Everything placed inside is repeated with left and right swapped, for a map that has an up and a down. */
+  function mirror(fn) {
+    const from = solids.length;
+    fn();
+    for (const s of solids.slice(from)) {
+      if (s.kind === 'box') solids.push({ ...s, x: -s.x, ry: -s.ry });
+      else if (s.kind === 'mesh') solids.push({ ...s, tris: swap(s.tris.map(([x, y, z]) => [-x, y, z])) });
+      else solids.push(s.along ? { ...s, x0: -s.x1, x1: -s.x0 } : { ...s, x0: -s.x0, x1: -s.x1 });
+    }
+  }
+  return { solids, box, block, ramp, climb, mesh, pair, mirror };
 }
 
 /** Triangles of one solid as [x,y,z] corners, wound counter-clockwise seen from outside. */
@@ -48,6 +68,8 @@ export function solidTriangles(s) {
       ...quad(d, b, B, D), ...quad(a, e, E, A),
     ];
   }
+  // one that climbs along z is worked out as if it climbed along x, then x and z change places
+  if (s.along) return swap(solidTriangles({ ...s, along: null, x0: s.z0, x1: s.z1, z0: s.x0, z1: s.x1 }).map(([x, y, z]) => [z, y, x]));
   const { x0, x1, z0, z1, y0, y1 } = s;
   const a = [x0, y0, z0], b = [x0, y0, z1], c = [x1, y0, z0], d = [x1, y0, z1], C = [x1, y1, z0], D = [x1, y1, z1];
   const tris = [...quad(a, b, D, C), ...quad(a, c, d, b), ...quad(c, C, D, d), a, C, c, b, d, D];
