@@ -65,7 +65,8 @@ def recess(L, i):
 
 
 def inside(p, b, e=0.06):
-    return ((p > np.array(b[::2]) - e) & (p < np.array(b[1::2]) + e)).all(1)
+    """Which points lie in a house or a room of front.py: x0, x1, z0, z1, y0, y1."""
+    return ((p > np.array((b[0], b[4], b[2])) - e) & (p < np.array((b[1], b[5], b[3])) + e)).all(1)
 
 
 def mass(row, j):
