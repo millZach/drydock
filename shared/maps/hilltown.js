@@ -37,9 +37,9 @@ function wall(across, at, a, b, y0, y1, openings = [], mat = 'plaster') {
 const DOOR = 2.2, SILL = 1, HEAD = 2.1;
 const door = (mid, width = 1.2) => [mid, width, 0, DOOR], pane = (mid, width = 1.2) => [mid, width, SILL, HEAD];
 
-/** The low wall beside a flight of stairs from (z0, y0) to (z1, y1), as high above every step. */
+/** The low wall beside a flight of stairs from (z0, y0) to (z1, y1), as high above every step and solid down to y0. */
 function flank(x0, x1, z0, z1, y0, y1, h = 0.9) {
-  const a = [x0, y0, z0], b = [x1, y0, z0], c = [x1, y1, z1], d = [x0, y1, z1], up = ([x, y, z]) => [x, y + h, z], [A, B, C, D] = [a, b, c, d].map(up);
+  const a = [x0, y0, z0], b = [x1, y0, z0], c = [x1, y0, z1], d = [x0, y0, z1], A = [x0, y0 + h, z0], B = [x1, y0 + h, z0], C = [x1, y1 + h, z1], D = [x0, y1 + h, z1];
   mesh([...quad(a, d, c, b), ...quad(A, B, C, D), ...quad(a, b, B, A), ...quad(b, c, C, B), ...quad(c, d, D, C), ...quad(d, a, A, D)], 'parapet');
 }
 
