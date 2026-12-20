@@ -19,7 +19,8 @@ Read `docs/design.md` first: what Zach has decided, what is still open, and the 
   `Game.frame` moves every shot by a frame of mouse travel.
 - **What you see is what stops a bullet.** The map's meshes and its collision come from the same list
   (`shared/maps/<id>.js`). Move a model and its collision together, then run `node tools/fit.mjs`: it fires shots
-  at the art and at the collision and compares them.
+  at the art and at the collision and compares them. `node tools/sink.mjs` walks a player into everything:
+  nobody may stand with the body inside a drawn wall.
 - **The soldier's head is drawn where head shots count.** `client/soldier.js` places the head first, from
   the eye height the server sends, and hangs the body from it. Keep it in step with `shared/hit.js`.
 - **`shared/nav.js` learns where people can walk from the collision itself.** Bots move on it and everyone comes back
@@ -133,7 +134,7 @@ Every open map is loaded in the background, but only one at a time is on the gra
 
 `?map=<id>` in the address starts on that map, also one with `open: false` (practice only), and keeps the page to it when it is
 open. The checks use it: `--map <id>` for `match`, `bots`, `perf`, `first`, `see`, `look`, `clip` and `ghost`, the dock without it;
-`node tools/fit.mjs <id>` and `node tools/nav.mjs <id>` take the name alone.
+`node tools/fit.mjs <id>`, `node tools/sink.mjs <id>` and `node tools/nav.mjs <id>` take the name alone.
 
 The tools need a running server (`--url` for another one) and use installed Edge. Several agents share this computer, so start
 anything with a browser or Blender through `tools/turn.mjs`, which waits for a free place: `node tools/turn.mjs browsers -- node tools/play.mjs`.
