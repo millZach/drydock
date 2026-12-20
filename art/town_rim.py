@@ -670,6 +670,14 @@ def way_up(k):
 SEA = -0.8
 
 
+def floor(k, l, w, h, y, planks=(), stern=-1):
+    """The bottom of an open boat from side to side, y above its keel: the sea is one flat sheet, which would show inside the hull. planks: their edges."""
+    e = (y / (h * 0.55)) ** 0.2; a = max(stern, -e); ts = [a + (e - a) * i / 14 for i in range(15)]; half = [max(0, float(np.interp(y, *zip(*((b, o) for o, b in quay.section(t, l, w, h))))) - 0.013) for t in ts]
+    for i, (z0, z1) in enumerate([(-9, 9), *zip(planks, planks[1:])]):
+        up, gap = (0.012, 0.004) if i else (0, 0); rows = [(t * l / 2, sorted((max(-o, min(o, z0 + gap)), max(-o, min(o, z1 - gap))))) for t, o in zip(ts, half)]
+        k.grime = k.rng.uniform(0.35, 0.8); k.piece([(x, y + up, z) for x, zs in rows for z in zs], [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(14) if rows[j][1][0] < rows[j][1][1] or rows[j + 1][1][0] < rows[j + 1][1][1]], 'wood' if i or not planks else 'wood_dark', 0, False)
+
+
 def dinghy(k, x, z, ry, hull, band, l=4.6, w=1.7, h=0.8, rig=''):
     """A moored boat for the middle distance: the shape of quay.boat with a tenth of its faces. rig: nothing, a mast, a cabin, or a stern sawn off."""
     n = 9; a = -0.45 if rig == 'stern' else -0.99; ts = [a + (0.99 - a) * i / n for i in range(n + 1)]; rows = [[quay.section(t, l, w, h)[j] for j in (0, 2, 4, 5, 6)] for t in ts]; r = k.rng
@@ -680,6 +688,7 @@ def dinghy(k, x, z, ry, hull, band, l=4.6, w=1.7, h=0.8, rig=''):
                 k.sheet([[(t * l / 2, q[a][1] + 0.01, s * max(0, q[a][0] - 0.03)) for t, q in zip(ts[::-s], rows[::-s])] for a in (j, j + 1)], 'paint_green' if rig != 'stern' else 'wood')
         if rig == 'stern':
             e = [(ts[0] * l / 2, b, s * a) for s, half in ((-1, rows[0]), (1, rows[0][::-1])) for a, b in half]; k.piece(e, [range(len(e))], hull, 0, False); k.piece([(p[0] + 0.03, *p[1:]) for p in e], [range(len(e))[::-1]], 'wood', 0, False)
+        floor(k, l, w, h, 0.28, stern=ts[0])
         for t in (0.05, 0.5) if rig in ('cabin', 'stern') else (-0.5, 0.05, 0.5):
             b = quay.section(t, l, w, h)[4]; k.box((t * l / 2 - 0.13, b[1], -b[0]), (t * l / 2 + 0.13, b[1] + 0.04, b[0]), 'wood', 0)
         if rig == 'mast':                                                  # the sail is down and tied along the boom
@@ -715,10 +724,10 @@ def shoreline(k):
     (x, z), up = pts[-1], (0, 1, 0)
     k.grime = 0.2; k.lathe((x, SEA + 0.5, z), up, [(2.6, 0), (2.5, 2.2), (0.95, 2.2), (0.75, 6.0), (1.05, 6.1), (1.05, 6.3), (0.5, 6.3)], 'lime', 14, caps=False); k.lathe((x, SEA + 6.8, z), up, [(0.42, 0), (0.42, 0.8)], 'lamp', 10, caps=False); k.lathe((x, SEA + 7.6, z), up, [(0.6, 0), (0.1, 0.4), (0, 0.5)], 'paint_green', 10, caps=False)
     for x, z, ry, hull, band in ((8, 27.6, 0.12, 'paint_white', 'paint_blue'), (-12.5, 27.9, -0.2, 'paint_green', 'paint_white')):       # at the quay, where one stands right over them
-        with k.at(x, SEA - 0.22, z, ry=ry):
-            quay.boat(k, l=5.0, hull=hull, band=band)
+        with k.at(x, SEA - 0.16, z, ry=ry):
+            quay.boat(k, l=5.0, hull=hull, band=band); floor(k, 4.84, 2.0, 0.95, 0.2, [(i - 4.5) * 0.16 for i in range(10)])      # its sides lean in by 3% at that height
         for e in (-1, 1):
-            quay.rope(k, (x + e * 1.4, -0.05, 25.02), (x + e * 2.2 * math.cos(ry), SEA + 0.75, z - e * 2.2 * math.sin(ry)), 0.25)
+            quay.rope(k, (x + e * 1.4, -0.05, 25.02), (x + e * 2.2 * math.cos(ry), SEA + 0.81, z - e * 2.2 * math.sin(ry)), 0.25)
     W, B, G = 'paint_white', 'paint_blue', 'paint_green'
     for x, z, ry, l, rig, hull, band in ((17, 33, 0.5, 4.4, '', B, W), (27, 38, -0.35, 7.4, 'cabin', W, B), (12, 42, 1.15, 6.2, 'mast', W, G), (34, 45, 0.15, 4.0, 'stern', 'ochre', W), (-4, 37.5, 2.4, 4.2, 'stern', W, G), (-21, 35, -0.6, 5.0, '', G, W), (-33, 42, 0.8, 7.0, 'cabin', B, W), (4, 54, -0.9, 6.8, 'mast', B, W), (43, 37, 1.9, 4.6, '', W, 'ochre'), (23, 57, 0.3, 5.2, '', 'ochre', B), (-47, 53, -0.25, 7.2, 'mast', W, B), (-13, 60, 2.8, 7.8, 'cabin', W, G)):
         dinghy(k, x, z, ry, hull, band, l, l * {'cabin': 0.34, 'stern': 0.4}.get(rig, 0.33), 0.62 + l * 0.07, rig)
